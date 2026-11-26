@@ -723,6 +723,184 @@ select {
   flex: 1;
 }
 
+.capture-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.capture-subject {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 260px;
+}
+
+.capture-tags {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.capture-review {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(320px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.capture-side {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.capture-question {
+  padding: 12px;
+  box-shadow: none;
+}
+
+.capture-question.selected {
+  border-color: var(--primary);
+}
+
+.capture-question-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.capture-question-head .spacer {
+  flex: 1;
+}
+
+.capture-question textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  background: var(--bg);
+  outline: none;
+}
+
+.capture-question textarea:focus {
+  border-color: var(--primary);
+}
+
+.box-editor-stage {
+  position: relative;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--card);
+}
+
+.box-page {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+}
+
+.box-layer {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.capture-box {
+  position: absolute;
+  border: 2px solid var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  cursor: move;
+  touch-action: none;
+}
+
+.capture-box.selected {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.capture-box.low {
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 12%, transparent);
+}
+
+.capture-box.drafting {
+  border-style: dashed;
+  pointer-events: none;
+}
+
+.box-handle {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: var(--card);
+  border: 2px solid var(--primary);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.capture-box.selected .box-handle {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.box-handle.nw {
+  left: -7px;
+  top: -7px;
+  cursor: nwse-resize;
+}
+
+.box-handle.ne {
+  right: -7px;
+  top: -7px;
+  cursor: nesw-resize;
+}
+
+.box-handle.sw {
+  left: -7px;
+  bottom: -7px;
+  cursor: nesw-resize;
+}
+
+.box-handle.se {
+  right: -7px;
+  bottom: -7px;
+  cursor: nwse-resize;
+}
+
+.box-layer.drawing {
+  cursor: crosshair;
+}
+
+.box-layer.drawing .capture-box:not(.drafting) {
+  pointer-events: none;
+}
+
+.box-layer.drawing .capture-box,
+.box-layer.drawing .box-handle {
+  pointer-events: none;
+}
+
+.badge.warn {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+
+.capture-failed h2 {
+  margin-top: 0;
+}
+
+@media (max-width: 900px) {
+  .capture-review {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 900px) {
   .detail-layout {
     grid-template-columns: 1fr;
