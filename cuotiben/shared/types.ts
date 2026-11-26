@@ -1,0 +1,133 @@
+export type SubjectCode = "chinese" | "math" | "english";
+export type TagDimension = "grade" | "unit" | "type" | "error_reason" | "difficulty" | "source";
+export type AttemptResult = "correct" | "wrong";
+export type TargetType = "question" | "variant";
+export type BBox = [number, number, number, number];
+
+export interface User {
+  id: string;
+  phone: string;
+  role: "student" | "parent" | "admin";
+}
+
+export interface Subject {
+  id: number;
+  code: SubjectCode;
+  name: string;
+  sort: number;
+}
+
+export interface Tag {
+  id: string;
+  userId: string | null;
+  dimension: TagDimension;
+  name: string;
+  parentId: string | null;
+  color: string | null;
+  sort: number;
+  active: boolean;
+}
+
+export interface QuestionAsset {
+  id: string;
+  questionId: string;
+  kind: "figure" | "table" | "page" | "thumb";
+  ossKey: string;
+  width: number | null;
+  height: number | null;
+  bbox: BBox | null;
+  sort: number;
+}
+
+export interface Attempt {
+  id: string;
+  userId: string;
+  targetType: TargetType;
+  targetId: string;
+  result: AttemptResult;
+  durationMs: number | null;
+  imageKey: string | null;
+  note: string | null;
+  createdAt: number;
+}
+
+export type Mastery = "new" | "learning" | "mastered";
+
+export interface Question {
+  id: string;
+  userId: string;
+  subjectId: number;
+  stemMd: string;
+  stemPlain: string;
+  source: string | null;
+  captureId: string | null;
+  pageNo: number | null;
+  pageBbox: BBox | null;
+  thumbKey: string | null;
+  status: "active" | "archived" | "deleted";
+  createdAt: number;
+  updatedAt: number;
+  tags: Tag[];
+  assets: QuestionAsset[];
+  attemptCount: number;
+  wrongCount: number;
+  lastAttempt: Attempt | null;
+  mastery: Mastery;
+}
+
+export interface Variant {
+  id: string;
+  userId: string;
+  questionId: string;
+  stemMd: string;
+  options: Array<{ label: string; textMd: string }> | null;
+  answerMd: string;
+  explanationMd: string;
+  difficulty: number;
+  knowledgePoints: string[];
+  status: "draft" | "saved" | "deleted";
+  model: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface Stats {
+  totalQuestions: number;
+  totalAttempts: number;
+  correctRate: number;
+  bySubject: Array<{
+    subjectId: number;
+    name: string;
+    questions: number;
+    attempts: number;
+    correctRate: number;
+  }>;
+  byTag: Array<{ tagId: string; name: string; questions: number; correctRate: number }>;
+  trend: Array<{ date: string; questions: number; attempts: number }>;
+}
+
+export interface PageExtraction {
+  questions: Array<{
+    no?: string;
+    bbox: BBox;
+    stemMd: string;
+    options?: Array<{ label: string; textMd: string }>;
+    subquestions?: Array<{ no: string; stemMd: string; bbox?: BBox }>;
+    figures?: Array<{ bbox: BBox; kind: "figure" | "table" }>;
+    confidence: number;
+  }>;
+  provider: string;
+  raw: unknown;
+}
+
+export interface ApiOk<T> {
+  ok: true;
+  data: T;
+}
+
+export interface ApiErr {
+  ok: false;
+  error: { code: string; message: string };
+}
+
+export type ApiResult<T> = ApiOk<T> | ApiErr;

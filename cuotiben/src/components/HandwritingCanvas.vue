@@ -1,0 +1,79 @@
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { get, set } from "idb-keyval";
+import { useHandwriting } from "@/composables/useHandwriting";
+import { deserializeStrokes, serializeStrokes } from "@/lib/strokes";
+
+const props = defineProps<{
+  questionId?: string;
+  height?: number;
+}>();
+
+const canvasRef = ref<HTMLCanvasElement | null>(null);
+const hw = useHandwriting(canvasRef);
+const { tool, color, size, allowFinger, canUndo, canRedo, strokes } = hw;
+
+let timer: number | undefined;
+
+function draftKey() {
+  return props.questionId ? `draft:question:${props.questionId}` : "";
+}
+
+async function saveDraft() {
+  const key = draftKey();
+  if (!key) return;
+  await set(key, serializeStrokes(strokes.value));
+}
+
+async function loadDraft() {
+  const key = draftKey();
+  if (!key) return;
+  const raw = await get<string>(key);
+  if (raw) hw.setStrokes(deserializeStrokes(raw));
+}
+
+onMounted(async () => {
+  await loadDraft();
+  timer = window.setInterval(saveDraft, 3000);
+});
+
+onBeforeUnmount(() => {
+  if (timer) window.clearInterval(timer);
+  saveDraft();
+});
+
+defineExpose({
+  toBlob: hw.toBlob,
+  clear: hw.clear,
+  isEmpty: () => hw.isEmpty.value
+});
+</script>
+
+<template>
+  <div>
+    <div class="canvas-toolbar">
+      <button class="btn" :class="{ active: tool === 'pen' }" type="button" @click="tool = 'pen'">笔</button>
+      <button class="btn" :class="{ active: tool === 'eraser' }" type="button" @click="tool = 'eraser'">橡皮</button>
+      <button class="btn" type="button" :disabled="!canUndo" @click="hw.undo">撤销</button>
+      <button class="btn" type="button" :disabled="!canRedo" @click="hw.redo">重做</button>
+      <button class="btn" type="button" @click="hw.clear">清空</button>
+      <button class="btn" :class="{ active: allowFinger }" type="button" @click="allowFinger = !allowFinger">
+        手指绘制
+      </button>
+      <input v-model="color" type="color" aria-label="笔迹颜色" />
+      <input v-model.number="size" type="range" min="1" max="8" step="1" aria-label="笔迹粗细" />
+    </div>
+    <div class="canvas-wrap">
+      <canvas
+        ref="canvasRef"
+        class="handwriting-canvas"
+        :style="{ height: `${height ?? 360}px` }"
+        @pointerdown="hw.onPointerDown"
+        @pointermove="hw.onPointerMove"
+        @pointerup="hw.onPointerUp"
+        @pointercancel="hw.onPointerUp"
+        @pointerleave="hw.onPointerUp"
+      />
+    </div>
+  </div>
+</template>

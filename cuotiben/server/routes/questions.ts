@@ -1,0 +1,78 @@
+import type { FastifyInstance } from "fastify";
+import {
+  assetCreateSchema,
+  questionCreateSchema,
+  questionUpdateSchema
+} from "../../shared/schemas";
+import { requireAuth } from "../auth/session";
+import {
+  addAsset,
+  createQuestion,
+  deleteQuestion,
+  getQuestion,
+  listQuestions,
+  updateQuestion,
+  type QuestionFilters
+} from "../services/questions";
+
+export async function questionRoutes(app: FastifyInstance) {
+  app.get("/api/questions", { preHandler: requireAuth }, async (req) => {
+    const q = req.query as Record<string, string | undefined>;
+    const filters: QuestionFilters = {
+      subjectId: q.subjectId ? Number(q.subjectId) : undefined,
+      tagIds: q.tagIds ? q.tagIds.split(",").filter(Boolean) : undefined,
+      q: q.q || undefined,
+      status: q.status === "archived" ? "archived" : "active",
+      sort:
+        q.sort === "errors" || q.sort === "recentAttempt"
+          ? q.sort
+          : "recent",
+      limit: q.limit ? Number(q.limit) : undefined,
+      offset: q.offset ? Number(q.offset) : undefined
+    };
+    return { ok: true, data: listQuestions(app.db, req.user.id, filters) };
+  });
+
+  app.post("/api/questions", { preHandler: requireAuth }, async (req, reply) => {
+    const parsed = questionCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ ok: false, error: { code: "BAD_REQUEST", message: parsed.error.issues[0].message } });
+    }
+    return { ok: true, data: createQuestion(app.db, req.user.id, parsed.data) };
+  });
+
+  app.get("/api/questions/:id", { preHandler: requireAuth }, async (req) => {
+    const { id } = req.params as { id: string };
+    return { ok: true, data: getQuestion(app.db, req.user.id, id) };
+  });
+
+  app.patch("/api/questions/:id", { preHandler: requireAuth }, async (req, reply) => {
+    const parsed = questionUpdateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ ok: false, error: { code: "BAD_REQUEST", message: parsed.error.issues[0].message } });
+    }
+    const { id } = req.params as { id: string };
+    return { ok: true, data: updateQuestion(app.db, req.user.id, id, parsed.data) };
+  });
+
+  app.delete("/api/questions/:id", { preHandler: requireAuth }, async (req) => {
+    const { id } = req.params as { id: string };
+    deleteQuestion(app.db, req.user.id, id);
+    return { ok: true, data: { ok: true } };
+  });
+
+  app.post("/api/questions/:id/assets", { preHandler: requireAuth }, async (req, reply) => {
+    const parsed = assetCreateSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ ok: false, error: { code: "BAD_REQUEST", message: parsed.error.issues[0].message } });
+    }
+    const { id } = req.params as { id: string };
+    return { ok: true, data: addAsset(app.db, req.user.id, id, parsed.data) };
+  });
+}

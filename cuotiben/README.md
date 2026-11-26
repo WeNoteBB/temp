@@ -1,0 +1,139 @@
+# 错题本 PWA（M1）
+
+Pad 优先的错题本：登录 → 手动建题 → 打标签 → 手写订正 → 看统计。
+
+当前是 **M1 基础骨架**。拍整页试卷/OCR 自动切题属于 M2，AI 出变式题属于 M3，
+本版本只保留 Provider 接口与 Mock 配置，不接真实 OCR / AI / OSS。
+
+## 技术栈
+
+- 前端：Vue 3 + Vite + TypeScript + Pinia + Vue Router + PWA
+- 后端：Fastify + Drizzle ORM + SQLite（better-sqlite3）
+- 测试：Vitest（单元/接口）+ Playwright（E2E）
+- 单仓库单包，前端与后端共用 `shared/` 下的类型和 zod 校验
+
+## 目录
+
+```
+cuotiben/
+├── shared/            # 前后端共用 DTO（types.ts）与请求校验（schemas.ts）
+├── server/            # Fastify API
+│   ├── routes/        # auth / subjects / tags / questions / attempts / stats / uploads
+│   ├── services/      # 业务逻辑，路由只做校验和编排
+│   ├── providers/     # 存储 Provider（本地已实现，OSS 预留）
+│   ├── db/            # schema / 连接 / 迁移 / 种子
+│   └── test/          # Vitest 接口测试（app.inject）
+├── src/               # Vue 前端
+│   ├── pages/         # 登录 / 列表 / 新建 / 详情 / 统计 / 设置
+│   ├── components/    # 手写画布、标签选择、题目卡片等
+│   ├── composables/   # useHandwriting
+│   └── lib/           # 笔迹纯函数与单测
+├── e2e/               # Playwright 冒烟
+├── data/              # SQLite 与上传文件（已 gitignore）
+└── docs/superpowers/  # 设计文档与实施计划
+```
+
+## 快速开始
+
+要求 Node.js >= 22。
+
+```bash
+npm install
+cp .env.example .env
+npm run dev
+```
+
+- 前端：http://localhost:5173
+- API：http://localhost:8787（Vite 已代理 `/api`、`/files`）
+- 首次启动会自动建库、跑迁移、写种子数据
+- 登录：任意合法 11 位手机号 + 邀请码 `FAMILY`（开发默认值）
+
+首次跑 E2E 前装一次浏览器：
+
+```bash
+npx playwright install chromium
+```
+
+## 常用命令
+
+| 命令 | 说明 |
+|---|---|
+| `npm run dev` | 同时起 API（tsx watch）和前端（Vite） |
+| `npm run build` | 类型检查 + 生产构建 |
+| `npm run typecheck` | 服务端 tsc + 前端 vue-tsc |
+| `npm test` | Vitest：接口测试 + 笔迹纯函数测试 |
+| `npm run test:e2e` | Playwright 冒烟（登录→建题→手写→订正→统计） |
+| `npm run db:generate` | 改完 `server/db/schema.ts` 后生成迁移 |
+| `npm run db:migrate` | 手动跑迁移（正常启动时自动跑） |
+| `npm run seed` | 手动补种子（科目 / 预置标签 / 开发邀请码） |
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+|---|---|---|
+| `PORT` | `8787` | API 端口 |
+| `HOST` | `0.0.0.0` | 监听地址 |
+| `DATABASE_PATH` | `./data/cuotiben.db` | SQLite 文件路径 |
+| `UPLOAD_DIR` | `./data/uploads` | 本地上传目录 |
+| `SESSION_SECRET` | `dev-secret-change-me` | Cookie 签名密钥，**生产必须换** |
+| `DEV_INVITE_CODE` | `FAMILY` | 种子写入的开发邀请码 |
+| `STORAGE_DRIVER` | `local` | `local` / `oss`（OSS 为预留） |
+| `OCR_PROVIDER` | `mock` | `mock` / `qwen`（M2 再接） |
+| `AI_PROVIDER` | `mock` | `mock` / `qwen`（M3 再接） |
+| `PUBLIC_BASE_URL` | `http://localhost:5173` | 生成外链时使用 |
+
+## 数据与上传
+
+- SQLite 数据库在 `data/cuotiben.db`，迁移在 `server/db/migrate.ts`，启动时自动执行。
+- 种子会写入语文/数学/英语三个科目、各维度预置标签、开发邀请码，全部幂等。
+- 手写订正图通过 `POST /api/uploads/presign` 拿上传地址，再 `PUT` 到本地存储。
+- 文件只能通过 `GET /files/*` 读取，要求登录且只能访问自己的 `u/<userId>/` 前缀；
+  `data/` 本身不要配成静态目录对外暴露。
+
+## API 约定
+
+- 前缀 `/api`；成功 `{ ok: true, data }`，失败 `{ ok: false, error: { code, message } }`。
+- 登录态是签名的 httpOnly Cookie `cb_session`，有效期 30 天。
+- 所有业务查询都带 `userId`；未登录返回 401，越权统一返回 404（不泄露资源是否存在）。
+- `GET /healthz` 用于探活。
+
+## M1 范围
+
+已做：
+
+- 手机号 + 邀请码登录（登录即注册）、登出、前端路由守卫
+- 语文 / 数学 / 英语三科
+- 手动新建错题（Markdown 题干）、软删除；编辑接口已留，界面暂未做
+- 预置标签只读；自定义标签在设置页增删；建题/筛选时可选
+- 错题列表：按科目、关键词、标签筛选，按最近/错误次数/最近订正排序
+- 错题详情：手写答题区（笔、橡皮、撤销/重做、清空、颜色/粗细、手指开关）
+- 手写草稿每 3 秒自动存 IndexedDB，按题恢复，刷新/断网不丢未提交笔迹
+- 每次订正上传一张手写图，人工标记「正确 / 错误」，记录时间与用时
+- 基础统计：错题数、订正次数、正确率，按科目/标签拆分，近 30 天趋势
+- PWA 基本配置（离线壳由 workbox 生成）
+
+未做（M2 / M3）：
+
+- 拍整页试卷、OCR 自动切题、配图裁切、切题框人工确认
+- AI 变式题生成与练习模式
+- 支付 / 家长端 / 自动批改 / 遗忘曲线复习队列
+- 多端草稿冲突合并；PWA 图标尚未配置（装到桌面会缺图标）
+
+## Pad 人工检查清单
+
+jsdom / Playwright 测不到手感和真实触摸，改动画布或样式后请在真机上过一遍：
+
+1. **掌托**：默认只认笔和鼠标，手指不落笔；手掌压屏不应画出线。需要手指作画时再开「允许手指」。
+2. **横竖屏**：旋转后画布自动重设尺寸，已有笔画不位移、不拉伸、不丢。
+3. **延迟**：快速连笔时笔迹跟手，无明显断线或拖影（iPad Safari / 安卓 Chrome 各试一次）。
+4. **断网**：笔迹每 3 秒自动存本地草稿，断网/刷新后应能恢复；但提交订正需要联网（要上传手写图），失败时应明确报错且草稿不丢。
+5. **登录态**：Pad 上登录一次后长时间使用不掉线；退出后回登录页。
+
+## 安全注意事项
+
+- `SESSION_SECRET` 生产环境必须换成随机长串；泄漏等于可伪造任意会话。
+- 生产用 `NODE_ENV=production` 启动时 Cookie 带 `secure`，必须走 HTTPS，反代要保留 Cookie。
+- 邀请码是全家共享的一枚码，泄露即可注册。正式对外前应改成一人一码/限次/限期（表结构已支持 `maxUses`、`expiresAt`），并补登录限流。
+- 上传只接受 png/jpeg/webp、单张上限 10MB；文件名做了路径穿越校验。
+- 越权返回 404；`data/` 与 `.env` 已在 `.gitignore`，不要提交。
+- 这是自用阶段的单机 SQLite 架构；多实例部署前需要换成独立数据库和共享存储。

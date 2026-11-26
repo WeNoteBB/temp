@@ -1,0 +1,306 @@
+import { randomUUID } from "node:crypto";
+import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm";
+import type { z } from "zod";
+import type {
+  Attempt,
+  BBox,
+  Mastery,
+  Question,
+  QuestionAsset,
+  Tag
+} from "../../shared/types";
+import type {
+  assetCreateSchema,
+  questionCreateSchema,
+  questionUpdateSchema
+} from "../../shared/schemas";
+import type { Db } from "../db/client";
+import {
+  attempts,
+  questionAssets,
+  questionTags,
+  questions,
+  subjects,
+  tags
+} from "../db/schema";
+import { AppError } from "../errors";
+
+export function stripMarkdown(md: string) {
+  return md
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`([^`]*)`/g, "$1")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[#>*_~\-]/g, " ")
+    .replace(/\$([^$]*)\$/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function masteryOf(list: Attempt[]): Mastery {
+  if (list.length === 0) return "new";
+  if (list.length >= 2 && list[0].result === "correct" && list[1].result === "correct") {
+    return "mastered";
+  }
+  return "learning";
+}
+
+function assertTags(db: Db, userId: string, tagIds: string[]) {
+  const unique = [...new Set(tagIds)];
+  if (unique.length === 0) return;
+  const found = db
+    .select()
+    .from(tags)
+    .where(
+      and(
+        inArray(tags.id, unique),
+        eq(tags.active, true),
+        or(isNull(tags.userId), eq(tags.userId, userId))
+      )
+    )
+    .all();
+  if (found.length !== unique.length) {
+    throw new AppError(400, "TAG_INVALID", "标签不存在或无权使用");
+  }
+}
+
+function assertSubject(db: Db, subjectId: number) {
+  const subject = db.select().from(subjects).where(eq(subjects.id, subjectId)).get();
+  if (!subject) throw new AppError(400, "SUBJECT_INVALID", "科目不存在");
+}
+
+function hydrate(db: Db, userId: string, rows: Array<typeof questions.$inferSelect>): Question[] {
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const tagRows = db
+    .select({ questionId: questionTags.questionId, tag: tags })
+    .from(questionTags)
+    .innerJoin(tags, eq(tags.id, questionTags.tagId))
+    .where(inArray(questionTags.questionId, ids))
+    .all();
+  const assetRows = db
+    .select()
+    .from(questionAssets)
+    .where(inArray(questionAssets.questionId, ids))
+    .orderBy(questionAssets.sort)
+    .all();
+  const attemptRows = db
+    .select()
+    .from(attempts)
+    .where(
+      and(
+        eq(attempts.userId, userId),
+        eq(attempts.targetType, "question"),
+        inArray(attempts.targetId, ids)
+      )
+    )
+    .orderBy(desc(attempts.createdAt))
+    .all();
+
+  const tagMap = new Map<string, Tag[]>();
+  for (const row of tagRows) {
+    const list = tagMap.get(row.questionId) ?? [];
+    list.push(row.tag as Tag);
+    tagMap.set(row.questionId, list);
+  }
+  const assetMap = new Map<string, QuestionAsset[]>();
+  for (const row of assetRows) {
+    const list = assetMap.get(row.questionId) ?? [];
+    list.push({
+      id: row.id,
+      questionId: row.questionId,
+      kind: row.kind,
+      ossKey: row.ossKey,
+      width: row.width,
+      height: row.height,
+      bbox: row.bbox as BBox | null,
+      sort: row.sort
+    });
+    assetMap.set(row.questionId, list);
+  }
+  const attemptMap = new Map<string, Attempt[]>();
+  for (const row of attemptRows) {
+    const list = attemptMap.get(row.targetId) ?? [];
+    list.push(row as Attempt);
+    attemptMap.set(row.targetId, list);
+  }
+
+  return rows.map((row) => {
+    const list = attemptMap.get(row.id) ?? [];
+    return {
+      ...row,
+      pageBbox: row.pageBbox as BBox | null,
+      tags: tagMap.get(row.id) ?? [],
+      assets: assetMap.get(row.id) ?? [],
+      attemptCount: list.length,
+      wrongCount: list.filter((a) => a.result === "wrong").length,
+      lastAttempt: list[0] ?? null,
+      mastery: masteryOf(list)
+    } as Question;
+  });
+}
+
+export interface QuestionFilters {
+  subjectId?: number;
+  tagIds?: string[];
+  q?: string;
+  status?: "active" | "archived";
+  sort?: "recent" | "errors" | "recentAttempt";
+  limit?: number;
+  offset?: number;
+}
+
+export function listQuestions(db: Db, userId: string, filters: QuestionFilters = {}): Question[] {
+  const conditions = [
+    eq(questions.userId, userId),
+    eq(questions.status, filters.status ?? "active")
+  ];
+  if (filters.subjectId) conditions.push(eq(questions.subjectId, filters.subjectId));
+  if (filters.q) conditions.push(like(questions.stemPlain, `%${filters.q}%`));
+
+  if (filters.tagIds && filters.tagIds.length > 0) {
+    const tagged = db
+      .select({ questionId: questionTags.questionId })
+      .from(questionTags)
+      .where(inArray(questionTags.tagId, filters.tagIds))
+      .all();
+    const ids = [...new Set(tagged.map((r) => r.questionId))];
+    if (ids.length === 0) return [];
+    conditions.push(inArray(questions.id, ids));
+  }
+
+  const rows = db
+    .select()
+    .from(questions)
+    .where(and(...conditions))
+    .orderBy(desc(questions.createdAt))
+    .all();
+  let result = hydrate(db, userId, rows);
+
+  if (filters.sort === "errors") {
+    result = result.sort((a, b) => b.wrongCount - a.wrongCount);
+  } else if (filters.sort === "recentAttempt") {
+    result = result.sort((a, b) => (b.lastAttempt?.createdAt ?? 0) - (a.lastAttempt?.createdAt ?? 0));
+  }
+
+  const offset = filters.offset ?? 0;
+  const limit = Math.min(filters.limit ?? 50, 200);
+  return result.slice(offset, offset + limit);
+}
+
+export function getQuestion(db: Db, userId: string, id: string): Question {
+  const row = db
+    .select()
+    .from(questions)
+    .where(and(eq(questions.id, id), eq(questions.userId, userId), eq(questions.status, "active")))
+    .get();
+  if (!row) throw new AppError(404, "QUESTION_NOT_FOUND", "题目不存在");
+  return hydrate(db, userId, [row])[0];
+}
+
+export function createQuestion(
+  db: Db,
+  userId: string,
+  input: z.infer<typeof questionCreateSchema>
+): Question {
+  assertSubject(db, input.subjectId);
+  assertTags(db, userId, input.tagIds);
+  const id = randomUUID();
+  const now = Date.now();
+  db.transaction((tx) => {
+    tx.insert(questions)
+      .values({
+        id,
+        userId,
+        subjectId: input.subjectId,
+        stemMd: input.stemMd,
+        stemPlain: stripMarkdown(input.stemMd),
+        source: input.source ?? null,
+        createdAt: now,
+        updatedAt: now
+      })
+      .run();
+    for (const tagId of [...new Set(input.tagIds)]) {
+      tx.insert(questionTags).values({ questionId: id, tagId }).onConflictDoNothing().run();
+    }
+  });
+  return getQuestion(db, userId, id);
+}
+
+export function updateQuestion(
+  db: Db,
+  userId: string,
+  id: string,
+  input: z.infer<typeof questionUpdateSchema>
+): Question {
+  const existing = db
+    .select()
+    .from(questions)
+    .where(and(eq(questions.id, id), eq(questions.userId, userId), eq(questions.status, "active")))
+    .get();
+  if (!existing) throw new AppError(404, "QUESTION_NOT_FOUND", "题目不存在");
+  if (input.subjectId) assertSubject(db, input.subjectId);
+  if (input.tagIds) assertTags(db, userId, input.tagIds);
+
+  const now = Date.now();
+  db.transaction((tx) => {
+    tx.update(questions)
+      .set({
+        subjectId: input.subjectId ?? existing.subjectId,
+        stemMd: input.stemMd ?? existing.stemMd,
+        stemPlain: input.stemMd ? stripMarkdown(input.stemMd) : existing.stemPlain,
+        source: input.source === undefined ? existing.source : input.source,
+        updatedAt: now
+      })
+      .where(and(eq(questions.id, id), eq(questions.userId, userId)))
+      .run();
+    if (input.tagIds) {
+      tx.delete(questionTags).where(eq(questionTags.questionId, id)).run();
+      for (const tagId of [...new Set(input.tagIds)]) {
+        tx.insert(questionTags).values({ questionId: id, tagId }).onConflictDoNothing().run();
+      }
+    }
+  });
+  return getQuestion(db, userId, id);
+}
+
+export function deleteQuestion(db: Db, userId: string, id: string) {
+  const existing = db
+    .select()
+    .from(questions)
+    .where(and(eq(questions.id, id), eq(questions.userId, userId), eq(questions.status, "active")))
+    .get();
+  if (!existing) throw new AppError(404, "QUESTION_NOT_FOUND", "题目不存在");
+  db.update(questions)
+    .set({ status: "deleted", updatedAt: Date.now() })
+    .where(and(eq(questions.id, id), eq(questions.userId, userId)))
+    .run();
+}
+
+export function addAsset(
+  db: Db,
+  userId: string,
+  questionId: string,
+  input: z.infer<typeof assetCreateSchema>
+): QuestionAsset {
+  const question = db
+    .select()
+    .from(questions)
+    .where(and(eq(questions.id, questionId), eq(questions.userId, userId), eq(questions.status, "active")))
+    .get();
+  if (!question) throw new AppError(404, "QUESTION_NOT_FOUND", "题目不存在");
+  const id = randomUUID();
+  db.insert(questionAssets)
+    .values({
+      id,
+      questionId,
+      kind: input.kind,
+      ossKey: input.ossKey,
+      width: input.width ?? null,
+      height: input.height ?? null,
+      bbox: (input.bbox as BBox | null | undefined) ?? null,
+      sort: input.sort ?? 0
+    })
+    .run();
+  return db.select().from(questionAssets).where(eq(questionAssets.id, id)).get() as QuestionAsset;
+}
