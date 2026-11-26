@@ -43,6 +43,11 @@ export class OssStorageProvider implements StorageProvider {
     await this.client.put(key, data, { headers: { "Content-Type": contentType } });
   }
 
+  async getObject(key: string): Promise<Buffer> {
+    const result = await this.client.get(key);
+    return result.content as Buffer;
+  }
+
   async deleteObject(key: string): Promise<void> {
     await this.client.delete(key);
   }

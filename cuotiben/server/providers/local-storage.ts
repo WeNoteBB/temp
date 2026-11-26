@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { PresignInput, PresignResult, StorageProvider } from "./storage";
 
@@ -34,6 +34,10 @@ export class LocalStorageProvider implements StorageProvider {
     const full = assertSafeKey(this.uploadDir, key);
     await mkdir(dirname(full), { recursive: true });
     await writeFile(full, data);
+  }
+
+  async getObject(key: string): Promise<Buffer> {
+    return readFile(assertSafeKey(this.uploadDir, key));
   }
 
   async deleteObject(key: string): Promise<void> {
