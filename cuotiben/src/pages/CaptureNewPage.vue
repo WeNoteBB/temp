@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api, ApiError, uploadImage } from "@/api";
 import { compressImage } from "@/lib/image";
@@ -56,6 +56,10 @@ onMounted(async () => {
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "加载失败";
   }
+});
+
+onUnmounted(() => {
+  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
 });
 </script>
 
