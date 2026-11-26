@@ -131,3 +131,34 @@ export interface ApiErr {
 }
 
 export type ApiResult<T> = ApiOk<T> | ApiErr;
+
+export type CaptureStatus = "uploaded" | "processing" | "review" | "confirmed" | "failed";
+
+export interface CaptureQuestion {
+  clientId: string;
+  no?: string;
+  bbox: BBox;
+  stemMd: string;
+  options?: Array<{ label: string; textMd: string }>;
+  subquestions?: Array<{ no: string; stemMd: string; bbox?: BBox }>;
+  figures?: Array<{ bbox: BBox; kind: "figure" | "table" }>;
+  confidence: number;
+}
+
+export interface CaptureResult {
+  questions: CaptureQuestion[];
+  provider: string;
+  raw: unknown;
+}
+
+export interface Capture {
+  id: string;
+  subjectId: number;
+  pageKey: string;
+  status: CaptureStatus;
+  provider: string | null;
+  result: CaptureResult | null;
+  error: string | null;
+  createdAt: number;
+  updatedAt: number;
+}

@@ -55,3 +55,58 @@ export const assetCreateSchema = z.object({
   bbox: z.tuple([z.number(), z.number(), z.number(), z.number()]).nullish(),
   sort: z.number().int().default(0)
 });
+
+export const bboxSchema = z.tuple([
+  z.number().finite(),
+  z.number().finite(),
+  z.number().finite(),
+  z.number().finite()
+]);
+
+const optionSchema = z.object({
+  label: z.string().min(1).max(10),
+  textMd: z.string().min(1).max(2000)
+});
+
+const subquestionSchema = z.object({
+  no: z.string().min(1).max(20),
+  stemMd: z.string().min(1).max(20000),
+  bbox: bboxSchema.optional()
+});
+
+const figureSchema = z.object({
+  bbox: bboxSchema,
+  kind: z.enum(["figure", "table"])
+});
+
+export const captureQuestionSchema = z.object({
+  clientId: z.string().min(1).max(80),
+  no: z.string().max(20).optional(),
+  bbox: bboxSchema,
+  stemMd: z.string().max(20000),
+  options: z.array(optionSchema).max(10).optional(),
+  subquestions: z.array(subquestionSchema).max(20).optional(),
+  figures: z.array(figureSchema).max(10).optional(),
+  confidence: z.number().min(0).max(1)
+});
+
+export const captureCreateSchema = z.object({
+  pageKey: z.string().min(1).max(500),
+  subjectId: z.number().int().positive()
+});
+
+export const captureBoxesSchema = z.object({
+  questions: z.array(captureQuestionSchema).max(20)
+});
+
+export const captureConfirmSchema = z.object({
+  subjectId: z.number().int().positive(),
+  tagIds: z.array(z.string().min(1).max(80)).max(30).default([]),
+  questions: z.array(captureQuestionSchema).min(1).max(20)
+});
+
+export const pageExtractionSchema = z.object({
+  questions: z.array(captureQuestionSchema.omit({ clientId: true })).min(1).max(20),
+  provider: z.string().min(1).max(40),
+  raw: z.unknown()
+});
