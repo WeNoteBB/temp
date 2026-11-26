@@ -844,6 +844,13 @@ select {
   pointer-events: none;
 }
 
+/* 视觉保持 12px，向外扩展触摸命中区 */
+.box-handle::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
 .capture-box.selected .box-handle {
   opacity: 1;
   pointer-events: auto;

@@ -24,6 +24,7 @@ const app = await buildApp({ db, config, storage, ocr });
 startWorker({
   db,
   pollMs: 500,
+  log: (message, error) => app.log.error({ err: error }, message),
   handlers: {
     capture_process: (payload, ctx) => processCapture({ db, storage, ocr }, payload, ctx)
   }
