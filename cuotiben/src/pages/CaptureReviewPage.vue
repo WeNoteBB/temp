@@ -28,6 +28,9 @@ let pollTimer: number | undefined;
 let saveTimer: number | undefined;
 let hintTimer: number | undefined;
 let loadedReview = false;
+let fetchSeq = 0;
+let saveInFlight = false;
+let saveQueued = false;
 
 const STATUS: Record<string, string> = {
   uploaded: "等待处理",
@@ -54,8 +57,11 @@ function startPolling() {
 }
 
 async function fetchCapture() {
+  const seq = ++fetchSeq;
   try {
     const current = await api.get<Capture>(`/captures/${id.value}`);
+    // 只接受最新一次请求的结果，防止迟到的旧响应覆盖状态。
+    if (seq !== fetchSeq) return;
     capture.value = current;
     if (current.status === "review" && !loadedReview) {
       loadedReview = true;
@@ -66,6 +72,7 @@ async function fetchCapture() {
     if (current.status === "failed" || current.status === "confirmed") stopPolling();
     loading.value = false;
   } catch (e) {
+    if (seq !== fetchSeq) return;
     error.value = e instanceof ApiError ? e.message : "加载失败";
     stopPolling();
     loading.value = false;
@@ -80,6 +87,12 @@ function scheduleSave() {
 async function saveBoxes() {
   saveTimer = undefined;
   if (!capture.value || capture.value.status !== "review") return;
+  // 串行化保存：已有请求在途时只记录一次待保存，避免旧负载晚到覆盖新负载。
+  if (saveInFlight) {
+    saveQueued = true;
+    return;
+  }
+  saveInFlight = true;
   saving.value = true;
   try {
     await api.patch(`/captures/${id.value}/boxes`, { questions: questions.value });
@@ -91,7 +104,13 @@ async function saveBoxes() {
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "自动保存失败";
   } finally {
-    saving.value = false;
+    saveInFlight = false;
+    if (saveQueued) {
+      saveQueued = false;
+      void saveBoxes();
+    } else {
+      saving.value = false;
+    }
   }
 }
 
