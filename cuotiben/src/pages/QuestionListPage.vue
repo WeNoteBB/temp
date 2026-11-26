@@ -130,6 +130,9 @@ onMounted(loadBase);
       </router-link>
     </div>
 
-    <router-link class="fab" to="/questions/new" aria-label="新增错题">+</router-link>
+    <div class="fab-stack">
+      <router-link class="fab fab-capture" to="/captures/new" aria-label="拍题">拍</router-link>
+      <router-link class="fab" to="/questions/new" aria-label="新增错题">+</router-link>
+    </div>
   </section>
 </template>

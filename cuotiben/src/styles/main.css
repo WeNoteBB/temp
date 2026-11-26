@@ -10,6 +10,8 @@
   --danger-soft: #fdecec;
   --success: #1f8a5b;
   --success-soft: #e7f6ef;
+  --warn: #b7791f;
+  --warn-soft: #fdf3e3;
   --shadow: 0 10px 30px rgba(29, 36, 51, 0.08);
   --radius: 16px;
   color-scheme: light;
@@ -28,6 +30,8 @@
     --danger-soft: #3a2022;
     --success: #5fd3a0;
     --success-soft: #173229;
+    --warn: #e0a84a;
+    --warn-soft: #3a2d14;
     --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
     color-scheme: dark;
   }
@@ -639,10 +643,18 @@ select {
   opacity: 0.75;
 }
 
-.fab {
+.fab-stack {
   position: fixed;
   right: 24px;
   bottom: 24px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+}
+
+.fab {
   width: 56px;
   height: 56px;
   border-radius: 50%;
@@ -652,6 +664,38 @@ select {
   font-size: 26px;
   cursor: pointer;
   box-shadow: var(--shadow);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fab.fab-capture {
+  width: 48px;
+  height: 48px;
+  font-size: 16px;
+  font-weight: 600;
+  background: var(--card);
+  color: var(--primary);
+  border: 1px solid var(--border);
+}
+
+.capture-form {
+  max-width: 720px;
+}
+
+.capture-preview {
+  width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+}
+
+.capture-steps {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 0;
 }
 
 .settings-section {
@@ -720,7 +764,7 @@ select {
     flex-direction: column;
   }
 
-  .fab {
+  .fab-stack {
     right: 16px;
     bottom: 16px;
   }

@@ -17,6 +17,11 @@ export const router = createRouter({
       component: () => import("@/pages/QuestionNewPage.vue")
     },
     {
+      path: "/captures/new",
+      name: "capture-new",
+      component: () => import("@/pages/CaptureNewPage.vue")
+    },
+    {
       path: "/questions/:id",
       name: "question-detail",
       component: () => import("@/pages/QuestionDetailPage.vue")
