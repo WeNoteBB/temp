@@ -120,6 +120,8 @@ export function startWorker(deps: WorkerDeps): () => void {
     running = true;
     try {
       await runWorkerOnce(deps);
+    } catch (error) {
+      deps.log?.("worker poll failed", error);
     } finally {
       running = false;
     }
