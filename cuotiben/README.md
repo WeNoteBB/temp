@@ -19,11 +19,12 @@ M2 第一版已接入拍题链路：整页上传 → Mock 切题 → 人工调�
 cuotiben/
 ├── shared/            # 前后端共用 DTO（types.ts）与请求校验（schemas.ts）
 ├── server/            # Fastify API
-│   ├── routes/        # auth / subjects / tags / questions / attempts / stats / uploads
+│   ├── routes/        # auth / subjects / tags / questions / attempts / captures / stats / uploads
 │   ├── services/      # 业务逻辑，路由只做校验和编排
-│   ├── providers/     # 存储 Provider（本地已实现，OSS 预留）
+│   ├── jobs/          # 后台任务（M2 拍题 OCR worker）
+│   ├── providers/     # 存储 Provider（本地已实现，OSS 预留）与 OCR Provider（Mock 已接入，Qwen 预留）
 │   ├── db/            # schema / 连接 / 迁移 / 种子
-│   └── test/          # Vitest 接口测试（app.inject）
+│   └── test/          # Vitest 接口 / 服务 / 单元测试（含共享 schema、拍题框、OCR、worker、存储）
 ├── src/               # Vue 前端
 │   ├── pages/         # 登录 / 列表 / 新建 / 详情 / 统计 / 设置
 │   │   ├── CaptureNewPage.vue    # 拍题上传与压缩
@@ -65,7 +66,7 @@ npx playwright install chromium
 | `npm run dev` | 同时起 API（tsx watch）和前端（Vite） |
 | `npm run build` | 类型检查 + 生产构建 |
 | `npm run typecheck` | 服务端 tsc + 前端 vue-tsc |
-| `npm test` | Vitest：接口测试 + 笔迹纯函数测试 |
+| `npm test` | Vitest：接口 / 服务 / 单元测试（含共享 schema、拍题框、OCR、worker、存储） |
 | `npm run test:e2e` | Playwright 冒烟（登录→建题→手写→订正→统计；拍题→切题→调框→批量入库） |
 | `npm run db:generate` | 改完 `server/db/schema.ts` 后生成迁移 |
 | `npm run db:migrate` | 手动跑迁移（正常启动时自动跑） |
@@ -82,7 +83,7 @@ npx playwright install chromium
 | `SESSION_SECRET` | `dev-secret-change-me` | Cookie 签名密钥，**生产必须换** |
 | `DEV_INVITE_CODE` | `FAMILY` | 种子写入的开发邀请码 |
 | `STORAGE_DRIVER` | `local` | `local` / `oss`（OSS 为预留） |
-| `OCR_PROVIDER` | `mock` | `mock` / `qwen`（M2 再接） |
+| `OCR_PROVIDER` | `mock` | `mock` / `qwen`（当前用 Mock，真实 Qwen 待接入） |
 | `AI_PROVIDER` | `mock` | `mock` / `qwen`（M3 再接） |
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | 生成外链时使用 |
 
