@@ -19,17 +19,23 @@ test("拍整页 → Mock 切题 → 调整 → 批量入库", async ({ page }) =
     buffer: png
   });
 
+  // 等科目加载完成，避免上传早于 /subjects 返回而报「请选择图片和科目」。
+  await expect(page.locator(".capture-form select option").first()).toBeAttached();
+
   await page.getByRole("button", { name: "上传并切题" }).click();
   await expect(page).toHaveURL(/\/captures\/[0-9a-f-]+$/);
 
   await expect(page.locator(".capture-question")).toHaveCount(3, { timeout: 15_000 });
   await page.locator(".capture-question").nth(2).getByRole("button", { name: "删除" }).click();
   await page.locator(".capture-question textarea").first().fill("E2E 拍题入库题干");
-  await page.locator(".capture-toolbar .tag-option").first().click();
+  const tagOption = page.locator(".capture-toolbar .tag-option").first();
+  const tagName = (await tagOption.innerText()).trim();
+  await tagOption.click();
 
   await page.getByRole("button", { name: "批量入库" }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
   await expect(page.locator(".question-card")).toHaveCount(2);
   await expect(page.getByText("E2E 拍题入库题干")).toBeVisible();
-  await expect(page.locator(".question-card .tag").first()).toBeVisible();
+  const card = page.locator(".question-card").filter({ hasText: "E2E 拍题入库题干" });
+  await expect(card.locator(".tag").first()).toHaveText(tagName);
 });

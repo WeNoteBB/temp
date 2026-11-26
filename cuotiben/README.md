@@ -26,10 +26,13 @@ cuotiben/
 │   └── test/          # Vitest 接口测试（app.inject）
 ├── src/               # Vue 前端
 │   ├── pages/         # 登录 / 列表 / 新建 / 详情 / 统计 / 设置
+│   │   ├── CaptureNewPage.vue    # 拍题上传与压缩
+│   │   └── CaptureReviewPage.vue # 切题结果确认
 │   ├── components/    # 手写画布、标签选择、题目卡片等
+│   │   └── CaptureBoxEditor.vue  # 拍题框拖动 / 缩放 / 补画
 │   ├── composables/   # useHandwriting
 │   └── lib/           # 笔迹纯函数与单测
-├── e2e/               # Playwright 冒烟
+├── e2e/               # Playwright 冒烟（smoke.spec.ts / capture.spec.ts）
 ├── data/              # SQLite 与上传文件（已 gitignore）
 └── docs/superpowers/  # 设计文档与实施计划
 ```
@@ -63,7 +66,7 @@ npx playwright install chromium
 | `npm run build` | 类型检查 + 生产构建 |
 | `npm run typecheck` | 服务端 tsc + 前端 vue-tsc |
 | `npm test` | Vitest：接口测试 + 笔迹纯函数测试 |
-| `npm run test:e2e` | Playwright 冒烟（登录→建题→手写→订正→统计） |
+| `npm run test:e2e` | Playwright 冒烟（登录→建题→手写→订正→统计；拍题→切题→调框→批量入库） |
 | `npm run db:generate` | 改完 `server/db/schema.ts` 后生成迁移 |
 | `npm run db:migrate` | 手动跑迁移（正常启动时自动跑） |
 | `npm run seed` | 手动补种子（科目 / 预置标签 / 开发邀请码） |
