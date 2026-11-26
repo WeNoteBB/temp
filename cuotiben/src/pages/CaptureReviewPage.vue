@@ -29,6 +29,7 @@ let saveTimer: number | undefined;
 let hintTimer: number | undefined;
 let loadedReview = false;
 let fetchSeq = 0;
+let fetching = false;
 let saveInFlight = false;
 let saveQueued = false;
 
@@ -57,6 +58,9 @@ function startPolling() {
 }
 
 async function fetchCapture() {
+  // 串行化轮询：上一次请求未结束就不再发新请求，避免弱网下响应永远过期。
+  if (fetching) return;
+  fetching = true;
   const seq = ++fetchSeq;
   try {
     const current = await api.get<Capture>(`/captures/${id.value}`);
@@ -76,6 +80,8 @@ async function fetchCapture() {
     error.value = e instanceof ApiError ? e.message : "加载失败";
     stopPolling();
     loading.value = false;
+  } finally {
+    fetching = false;
   }
 }
 
@@ -181,6 +187,7 @@ async function confirm() {
     return;
   }
   if (saveTimer) window.clearTimeout(saveTimer);
+  saveQueued = false;
   confirming.value = true;
   try {
     await api.post(`/captures/${id.value}/confirm`, {
@@ -219,6 +226,8 @@ onBeforeUnmount(() => {
   stopPolling();
   if (saveTimer) window.clearTimeout(saveTimer);
   if (hintTimer) window.clearTimeout(hintTimer);
+  // 卸载后不再补发排队的自动保存。
+  saveQueued = false;
 });
 </script>
 
