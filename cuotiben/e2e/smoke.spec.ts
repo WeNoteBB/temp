@@ -1,13 +1,8 @@
 import { test, expect } from "@playwright/test";
+import { loginNewUser } from "./helpers";
 
 test("登录 → 手动建题 → 手写订正 → 统计", async ({ page }) => {
-  const phone = `139${String(Date.now()).slice(-8)}`;
-
-  await page.goto("/login");
-  await page.fill('input[autocomplete="tel"]', phone);
-  await page.fill('input[autocomplete="off"]', "FAMILY");
-  await page.getByRole("button", { name: "进入错题本" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await loginNewUser(page);
 
   await page.getByRole("link", { name: "手动新增" }).click();
   await page.fill("textarea", "1+1=?");
