@@ -151,6 +151,12 @@ describe("capture confirm", () => {
     expect(meta.width).toBe(300);
     expect(meta.height).toBe(160);
 
+    const thumb = await storage.getObject(question.thumbKey);
+    const thumbMeta = await sharp(thumb).metadata();
+    expect(thumbMeta.format).toBe("webp");
+    expect(thumbMeta.width).toBe(300);
+    expect(thumbMeta.height).toBe(160);
+
     cleanup();
   });
 
@@ -172,6 +178,39 @@ describe("capture confirm", () => {
     });
     expect(second.statusCode).toBe(409);
     expect(second.json().error.code).toBe("CAPTURE_CONFIRMED");
+    cleanup();
+  });
+
+  it("确认后同步 capture 的科目与最终题干，并拒绝再改框", async () => {
+    const { app, cookie, captureId, cleanup } = await makeReviewCapture();
+    const finalQuestions = [{ ...questions[0], stemMd: "  最终题干  " }];
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/captures/${captureId}/confirm`,
+      cookies: { cb_session: cookie },
+      payload: { subjectId: 3, tagIds: [], questions: finalQuestions }
+    });
+    expect(res.statusCode).toBe(200);
+
+    const capture = await app.inject({
+      method: "GET",
+      url: `/api/captures/${captureId}`,
+      cookies: { cb_session: cookie }
+    });
+    const data = capture.json().data;
+    expect(data.subjectId).toBe(3);
+    expect(data.result.questions[0].stemMd).toBe("最终题干");
+    expect(data.result.questions[0].bbox).toEqual([0.1, 0.1, 0.5, 0.2]);
+
+    const patch = await app.inject({
+      method: "PATCH",
+      url: `/api/captures/${captureId}/boxes`,
+      cookies: { cb_session: cookie },
+      payload: { questions }
+    });
+    expect(patch.statusCode).toBe(409);
+    expect(patch.json().error.code).toBe("CAPTURE_STATE");
+
     cleanup();
   });
 

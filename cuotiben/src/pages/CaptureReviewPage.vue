@@ -5,6 +5,7 @@ import { api, ApiError } from "@/api";
 import CaptureBoxEditor from "@/components/CaptureBoxEditor.vue";
 import TagPicker from "@/components/TagPicker.vue";
 import { newId } from "@/lib/id";
+import { MAX_CAPTURE_QUESTIONS } from "@shared/geometry";
 import type { BBox, Capture, CaptureQuestion, Subject, Tag } from "@shared/types";
 
 const route = useRoute();
@@ -23,6 +24,9 @@ const saving = ref(false);
 const confirming = ref(false);
 const error = ref("");
 const savedHint = ref("");
+const pollFailed = ref(false);
+
+const atMax = computed(() => questions.value.length >= MAX_CAPTURE_QUESTIONS);
 
 let pollTimer: number | undefined;
 let saveTimer: number | undefined;
@@ -74,14 +78,29 @@ async function fetchCapture() {
       stopPolling();
     }
     if (current.status === "failed" || current.status === "confirmed") stopPolling();
+    pollFailed.value = false;
     loading.value = false;
   } catch (e) {
     if (seq !== fetchSeq) return;
+    pollFailed.value = true;
     error.value = e instanceof ApiError ? e.message : "加载失败";
     stopPolling();
     loading.value = false;
   } finally {
     fetching = false;
+  }
+}
+
+async function resumePolling() {
+  error.value = "";
+  pollFailed.value = false;
+  loading.value = true;
+  await fetchCapture();
+  if (
+    capture.value &&
+    (capture.value.status === "uploaded" || capture.value.status === "processing")
+  ) {
+    startPolling();
   }
 }
 
@@ -102,13 +121,14 @@ async function saveBoxes() {
   saving.value = true;
   try {
     await api.patch(`/captures/${id.value}/boxes`, { questions: questions.value });
+    error.value = "";
     savedHint.value = "已保存";
     if (hintTimer) window.clearTimeout(hintTimer);
     hintTimer = window.setTimeout(() => {
       savedHint.value = "";
     }, 1500);
   } catch (e) {
-    error.value = e instanceof ApiError ? e.message : "自动保存失败";
+    error.value = e instanceof ApiError ? `自动保存失败：${e.message}` : "自动保存失败";
   } finally {
     saveInFlight = false;
     if (saveQueued) {
@@ -126,6 +146,10 @@ function onQuestions(next: CaptureQuestion[]) {
 }
 
 function onCreate(bbox: BBox) {
+  if (atMax.value) {
+    error.value = `一页最多 ${MAX_CAPTURE_QUESTIONS} 道题`;
+    return;
+  }
   const question: CaptureQuestion = {
     clientId: newId(),
     bbox,
@@ -187,17 +211,22 @@ async function confirm() {
     return;
   }
   if (saveTimer) window.clearTimeout(saveTimer);
-  saveQueued = false;
   confirming.value = true;
   try {
-    await api.post(`/captures/${id.value}/confirm`, {
-      subjectId: subjectId.value,
-      tagIds: tagIds.value,
-      questions: questions.value
-    });
+    await api.post(
+      `/captures/${id.value}/confirm`,
+      {
+        subjectId: subjectId.value,
+        tagIds: tagIds.value,
+        questions: questions.value
+      },
+      60_000
+    );
+    saveQueued = false;
     await router.replace("/");
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "入库失败，请重试";
+    scheduleSave();
   } finally {
     confirming.value = false;
   }
@@ -238,11 +267,16 @@ onBeforeUnmount(() => {
       <h1>拍题确认</h1>
       <span class="badge">{{ statusLabel }}</span>
       <div class="spacer" />
-      <span v-if="saving" class="muted small">保存中…</span>
-      <span v-else-if="savedHint" class="muted small">{{ savedHint }}</span>
+      <span v-if="saving" class="muted small" role="status" aria-live="polite">保存中…</span>
+      <span v-else-if="savedHint" class="muted small" role="status" aria-live="polite">{{ savedHint }}</span>
     </div>
 
-    <p v-if="error" class="error">{{ error }}</p>
+    <p v-if="error" class="error" role="alert">
+      {{ error }}
+      <button v-if="pollFailed" class="btn ghost small" type="button" @click="resumePolling">
+        重试加载
+      </button>
+    </p>
 
     <div v-if="loading" class="empty">加载中…</div>
 
@@ -288,11 +322,12 @@ onBeforeUnmount(() => {
             @update:questions="onQuestions"
             @update:selected-id="selectedId = $event"
             @create="onCreate"
+            @remove="removeQuestion"
           />
 
           <aside class="capture-side">
             <p class="muted small">
-              共 {{ questions.length }} 题。低置信框请重点核对，入库后可在列表查看。
+              共 {{ questions.length }} / {{ MAX_CAPTURE_QUESTIONS }} 题。低置信框请重点核对，入库后可在列表查看。
             </p>
 
             <div
@@ -300,7 +335,12 @@ onBeforeUnmount(() => {
               :key="question.clientId"
               class="capture-question card"
               :class="{ selected: question.clientId === selectedId }"
+              tabindex="0"
+              role="group"
+              :aria-label="`第 ${index + 1} 题`"
               @click="selectedId = question.clientId"
+              @focus="selectedId = question.clientId"
+              @keydown.enter="selectedId = question.clientId"
             >
               <div class="capture-question-head">
                 <strong>第 {{ index + 1 }} 题</strong>
@@ -317,14 +357,16 @@ onBeforeUnmount(() => {
               <textarea
                 v-model="question.stemMd"
                 rows="3"
+                :aria-label="`第 ${index + 1} 题题干`"
                 placeholder="题干（支持 Markdown / LaTeX）"
                 @input="scheduleSave"
               />
             </div>
 
             <p v-if="questions.length === 0" class="muted small">
-              还没有题框。点「补画框」在整页图上拖出一个框。
+              还没有题框。点「补画框」在整页图上拖出一个框，或用「新增题框」。
             </p>
+            <p v-else-if="atMax" class="muted small">已达到一页 {{ MAX_CAPTURE_QUESTIONS }} 题上限。</p>
 
             <button
               class="btn primary block"

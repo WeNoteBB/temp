@@ -790,6 +790,14 @@ select {
   border-color: var(--primary);
 }
 
+.box-editor-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
 .box-editor-stage {
   position: relative;
   border: 1px solid var(--border);
@@ -821,6 +829,12 @@ select {
 
 .capture-box.selected {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.capture-box:focus-visible,
+.capture-question:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .capture-box.low {

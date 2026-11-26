@@ -3,7 +3,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import { z as zod } from "zod";
 import sharp from "sharp";
-import type { BBox, Capture, CaptureResult } from "../../shared/types";
+import type { BBox, Capture, CaptureQuestion, CaptureResult } from "../../shared/types";
 import {
   captureBoxesSchema,
   captureConfirmSchema,
@@ -61,7 +61,7 @@ function assertPageKey(userId: string, pageKey: string) {
   }
 }
 
-function hasActiveJob(db: Db, captureId: string) {
+function hasActiveJob(db: Pick<Db, "select">, captureId: string) {
   const rows = db
     .select()
     .from(jobs)
@@ -70,6 +70,20 @@ function hasActiveJob(db: Db, captureId: string) {
   return rows.some(
     (row) => (row.payloadJson as { captureId?: string }).captureId === captureId
   );
+}
+
+function clampQuestion(question: CaptureQuestion): CaptureQuestion {
+  return {
+    ...question,
+    bbox: clampBbox(question.bbox),
+    subquestions: question.subquestions?.map((subquestion) =>
+      subquestion.bbox ? { ...subquestion, bbox: clampBbox(subquestion.bbox) } : subquestion
+    ),
+    figures: question.figures?.map((figure) => ({
+      ...figure,
+      bbox: clampBbox(figure.bbox)
+    }))
+  };
 }
 
 export function getCapture(db: Db, userId: string, id: string): Capture {
@@ -81,17 +95,20 @@ export function createCapture(db: Db, userId: string, input: CaptureCreateInput)
   assertPageKey(userId, input.pageKey);
   const id = randomUUID();
   const now = Date.now();
-  db.insert(captures)
-    .values({
-      id,
-      userId,
-      subjectId: input.subjectId,
-      pageKey: input.pageKey,
-      status: "uploaded",
-      createdAt: now,
-      updatedAt: now
-    })
-    .run();
+  db.transaction((tx) => {
+    tx.insert(captures)
+      .values({
+        id,
+        userId,
+        subjectId: input.subjectId,
+        pageKey: input.pageKey,
+        status: "uploaded",
+        createdAt: now,
+        updatedAt: now
+      })
+      .run();
+    enqueueJob(tx, "capture_process", { captureId: id, userId });
+  });
   return getCapture(db, userId, id);
 }
 
@@ -106,10 +123,11 @@ export function enqueueProcess(db: Db, userId: string, id: string): Capture {
   if (row.status === "failed") {
     throw new AppError(409, "CAPTURE_STATE", "拍题失败，请先重试或手动框选");
   }
-  if (!hasActiveJob(db, id)) {
-    enqueueJob(db, "capture_process", { captureId: id });
-    db.update(captures).set({ updatedAt: Date.now() }).where(eq(captures.id, id)).run();
-  }
+  db.transaction((tx) => {
+    if (hasActiveJob(tx, id)) return;
+    enqueueJob(tx, "capture_process", { captureId: id, userId });
+    tx.update(captures).set({ updatedAt: Date.now() }).where(eq(captures.id, id)).run();
+  });
   return getCapture(db, userId, id);
 }
 
@@ -120,15 +138,16 @@ export function saveBoxes(db: Db, userId: string, id: string, input: CaptureBoxe
   }
   const existing = row.resultJson as CaptureResult | null;
   if (!existing) throw new AppError(409, "CAPTURE_STATE", "切题结果不存在");
-  const questions = input.questions.map((question) => ({
-    ...question,
-    bbox: clampBbox(question.bbox)
-  }));
+  const questions = input.questions.map(clampQuestion);
   const result: CaptureResult = { ...existing, questions };
-  db.update(captures)
+  const updated = db
+    .update(captures)
     .set({ resultJson: result, updatedAt: Date.now() })
     .where(and(eq(captures.id, id), eq(captures.userId, userId), eq(captures.status, "review")))
     .run();
+  if (updated.changes === 0) {
+    throw new AppError(409, "CAPTURE_STATE", "当前状态不能编辑框");
+  }
   return getCapture(db, userId, id);
 }
 
@@ -137,17 +156,25 @@ export function retryCapture(db: Db, userId: string, id: string): Capture {
   if (row.status !== "failed") {
     throw new AppError(409, "CAPTURE_STATE", "只有失败的拍题可以重试");
   }
-  db.update(captures)
-    .set({
-      status: "uploaded",
-      error: null,
-      resultJson: null,
-      provider: null,
-      updatedAt: Date.now()
-    })
-    .where(and(eq(captures.id, id), eq(captures.userId, userId)))
-    .run();
-  enqueueJob(db, "capture_process", { captureId: id });
+  db.transaction((tx) => {
+    const updated = tx
+      .update(captures)
+      .set({
+        status: "uploaded",
+        error: null,
+        resultJson: null,
+        provider: null,
+        updatedAt: Date.now()
+      })
+      .where(and(eq(captures.id, id), eq(captures.userId, userId), eq(captures.status, "failed")))
+      .run();
+    if (updated.changes === 0) {
+      throw new AppError(409, "CAPTURE_STATE", "只有失败的拍题可以重试");
+    }
+    if (!hasActiveJob(tx, id)) {
+      enqueueJob(tx, "capture_process", { captureId: id, userId });
+    }
+  });
   return getCapture(db, userId, id);
 }
 
@@ -169,13 +196,21 @@ export function manualReview(db: Db, userId: string, id: string): Capture {
   return getCapture(db, userId, id);
 }
 
-async function cropQuestion(page: Buffer, bbox: BBox) {
+interface PreparedPage {
+  upright: Buffer;
+  width: number;
+  height: number;
+}
+
+async function preparePage(page: Buffer): Promise<PreparedPage> {
   const upright = await sharp(page).rotate().toBuffer();
   const meta = await sharp(upright).metadata();
-  const width = meta.width ?? 0;
-  const height = meta.height ?? 0;
-  if (!width || !height) throw new Error("图片读取失败");
+  if (!meta.width || !meta.height) throw new Error("图片读取失败");
+  return { upright, width: meta.width, height: meta.height };
+}
 
+async function cropQuestion(page: PreparedPage, bbox: BBox) {
+  const { upright, width, height } = page;
   const left = Math.max(0, Math.min(width - 1, Math.round(bbox[0] * width)));
   const top = Math.max(0, Math.min(height - 1, Math.round(bbox[1] * height)));
   const cropWidth = Math.max(1, Math.min(width - left, Math.round(bbox[2] * width)));
@@ -184,7 +219,7 @@ async function cropQuestion(page: Buffer, bbox: BBox) {
   const full = await base.clone().webp({ quality: 85 }).toBuffer();
   const thumb = await base
     .clone()
-    .resize({ width: Math.min(480, cropWidth), withoutEnlargement: true })
+    .resize({ width: 480, withoutEnlargement: true })
     .webp({ quality: 80 })
     .toBuffer();
 
@@ -208,16 +243,21 @@ export async function confirmCapture(
   assertSubject(db, input.subjectId);
   assertTags(db, userId, input.tagIds);
 
-  const prepared = input.questions.map((question) => ({
-    ...question,
-    bbox: clampBbox(question.bbox),
-    stemMd: question.stemMd.trim()
-  }));
+  const prepared = input.questions.map((question) => {
+    const clamped = clampQuestion(question);
+    return { ...clamped, stemMd: clamped.stemMd.trim() };
+  });
   if (prepared.some((question) => !question.stemMd)) {
     throw new AppError(400, "STEM_EMPTY", "每道题的题干都要填写");
   }
 
-  const page = await storage.getObject(row.pageKey);
+  const existingResult = row.resultJson as CaptureResult | null;
+  const finalResult: CaptureResult = {
+    questions: prepared,
+    provider: existingResult?.provider ?? row.provider ?? "manual",
+    raw: existingResult?.raw ?? { manual: true }
+  };
+  const page = await preparePage(await storage.getObject(row.pageKey));
   const now = Date.now();
   const created: Array<{
     questionId: string;
@@ -226,72 +266,85 @@ export async function confirmCapture(
     width: number;
     height: number;
   }> = [];
+  const writtenKeys: string[] = [];
 
-  for (const question of prepared) {
-    const questionId = randomUUID();
-    const cropped = await cropQuestion(page, question.bbox);
-    const fullKey = `u/${userId}/questions/${questionId}/page.webp`;
-    const thumbKey = `u/${userId}/questions/${questionId}/thumb.webp`;
-    await storage.putObject(fullKey, cropped.full, "image/webp");
-    await storage.putObject(thumbKey, cropped.thumb, "image/webp");
-    created.push({
-      questionId,
-      fullKey,
-      thumbKey,
-      width: cropped.width,
-      height: cropped.height
-    });
-  }
-
-  db.transaction((tx) => {
-    const updated = tx
-      .update(captures)
-      .set({ status: "confirmed", updatedAt: now })
-      .where(
-        and(eq(captures.id, id), eq(captures.userId, userId), eq(captures.status, "review"))
-      )
-      .run();
-    if (updated.changes === 0) {
-      throw new AppError(409, "CAPTURE_CONFIRMED", "这页已经入库");
+  try {
+    for (const question of prepared) {
+      const questionId = randomUUID();
+      const cropped = await cropQuestion(page, question.bbox);
+      const fullKey = `u/${userId}/questions/${questionId}/page.webp`;
+      const thumbKey = `u/${userId}/questions/${questionId}/thumb.webp`;
+      await storage.putObject(fullKey, cropped.full, "image/webp");
+      writtenKeys.push(fullKey);
+      await storage.putObject(thumbKey, cropped.thumb, "image/webp");
+      writtenKeys.push(thumbKey);
+      created.push({
+        questionId,
+        fullKey,
+        thumbKey,
+        width: cropped.width,
+        height: cropped.height
+      });
     }
 
-    prepared.forEach((question, index) => {
-      const item = created[index];
-      tx.insert(questions)
-        .values({
-          id: item.questionId,
-          userId,
+    db.transaction((tx) => {
+      const updated = tx
+        .update(captures)
+        .set({
+          status: "confirmed",
           subjectId: input.subjectId,
-          stemMd: question.stemMd,
-          stemPlain: stripMarkdown(question.stemMd),
-          source: "拍题",
-          captureId: id,
-          pageBbox: question.bbox,
-          thumbKey: item.thumbKey,
-          createdAt: now,
+          resultJson: finalResult,
           updatedAt: now
         })
+        .where(
+          and(eq(captures.id, id), eq(captures.userId, userId), eq(captures.status, "review"))
+        )
         .run();
-      for (const tagId of [...new Set(input.tagIds)]) {
-        tx.insert(questionTags)
-          .values({ questionId: item.questionId, tagId })
-          .onConflictDoNothing()
-          .run();
+      if (updated.changes === 0) {
+        throw new AppError(409, "CAPTURE_CONFIRMED", "这页已经入库");
       }
-      tx.insert(questionAssets)
-        .values({
-          id: randomUUID(),
-          questionId: item.questionId,
-          kind: "page",
-          ossKey: item.fullKey,
-          width: item.width,
-          height: item.height,
-          bbox: null,
-          sort: 0
-        })
-        .run();
+
+      prepared.forEach((question, index) => {
+        const item = created[index];
+        tx.insert(questions)
+          .values({
+            id: item.questionId,
+            userId,
+            subjectId: input.subjectId,
+            stemMd: question.stemMd,
+            stemPlain: stripMarkdown(question.stemMd),
+            source: "拍题",
+            captureId: id,
+            pageBbox: question.bbox,
+            thumbKey: item.thumbKey,
+            createdAt: now,
+            updatedAt: now
+          })
+          .run();
+        for (const tagId of [...new Set(input.tagIds)]) {
+          tx.insert(questionTags)
+            .values({ questionId: item.questionId, tagId })
+            .onConflictDoNothing()
+            .run();
+        }
+        tx.insert(questionAssets)
+          .values({
+            id: randomUUID(),
+            questionId: item.questionId,
+            kind: "page",
+            ossKey: item.fullKey,
+            width: item.width,
+            height: item.height,
+            bbox: null,
+            sort: 0
+          })
+          .run();
+      });
     });
-  });
+  } catch (error) {
+    await Promise.allSettled(writtenKeys.map((key) => storage.deleteObject(key)));
+    throw error;
+  }
 
   return getCapture(db, userId, id);
 }
@@ -308,7 +361,10 @@ function mimeOfKey(key: string) {
   return "image/jpeg";
 }
 
-const captureJobPayload = zod.object({ captureId: zod.string().min(1) });
+const captureJobPayload = zod.object({
+  captureId: zod.string().min(1),
+  userId: zod.string().min(1)
+});
 
 export async function processCapture(
   deps: CaptureDeps,
@@ -318,13 +374,19 @@ export async function processCapture(
   const parsed = captureJobPayload.safeParse(payload);
   if (!parsed.success) throw new Error("任务参数不合法");
   const { db, storage, ocr } = deps;
-  const row = db.select().from(captures).where(eq(captures.id, parsed.data.captureId)).get();
+  const row = db
+    .select()
+    .from(captures)
+    .where(
+      and(eq(captures.id, parsed.data.captureId), eq(captures.userId, parsed.data.userId))
+    )
+    .get();
   if (!row) throw new Error("拍题记录不存在");
   if (row.status === "review" || row.status === "confirmed") return;
 
   db.update(captures)
     .set({ status: "processing", updatedAt: Date.now() })
-    .where(eq(captures.id, row.id))
+    .where(and(eq(captures.id, row.id), eq(captures.userId, row.userId)))
     .run();
 
   try {
@@ -339,11 +401,9 @@ export async function processCapture(
     const parsedResult = pageExtractionSchema.safeParse(extraction);
     if (!parsedResult.success) throw new Error("OCR 结果格式不合法");
     const result: CaptureResult = {
-      questions: parsedResult.data.questions.map((question) => ({
-        ...question,
-        bbox: clampBbox(question.bbox),
-        clientId: randomUUID()
-      })),
+      questions: parsedResult.data.questions.map((question) =>
+        clampQuestion({ ...question, clientId: randomUUID() })
+      ),
       provider: parsedResult.data.provider,
       raw: parsedResult.data.raw
     };
@@ -365,7 +425,7 @@ export async function processCapture(
           error: "切题失败，请重试或手动框选",
           updatedAt: Date.now()
         })
-        .where(eq(captures.id, row.id))
+        .where(and(eq(captures.id, row.id), eq(captures.userId, row.userId)))
         .run();
     }
     throw error;

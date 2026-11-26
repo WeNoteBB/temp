@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clampBbox } from "../../shared/geometry";
+import { clampBbox, MAX_CAPTURE_QUESTIONS } from "../../shared/geometry";
 import {
   captureBoxesSchema,
   captureConfirmSchema,
@@ -35,6 +35,14 @@ describe("capture contracts", () => {
     expect(
       captureConfirmSchema.safeParse({ subjectId: 1, tagIds: [], questions: [base] }).success
     ).toBe(true);
+  });
+
+  it("一页题数上限由共享常量控制", () => {
+    const tooMany = Array.from({ length: MAX_CAPTURE_QUESTIONS + 1 }, (_, index) => ({
+      ...base,
+      clientId: `c${index}`
+    }));
+    expect(captureBoxesSchema.safeParse({ questions: tooMany }).success).toBe(false);
   });
 
   it("pageExtractionSchema 不接受空题列表", () => {

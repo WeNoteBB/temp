@@ -22,7 +22,7 @@ export interface WorkerDeps {
 type JobRow = typeof jobs.$inferSelect;
 
 export function enqueueJob(
-  db: Db,
+  db: Pick<Db, "insert">,
   type: string,
   payload: unknown,
   runAfter = Date.now()

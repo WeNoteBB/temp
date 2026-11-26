@@ -16,21 +16,24 @@ describe("job worker", () => {
     cleanup();
   });
 
-  it("失败任务退避重试，3 次后 failed", async () => {
+  it("失败任务退避重试，3 次后 failed，并记录日志", async () => {
     const { db, cleanup } = createTestDb();
     const id = enqueueJob(db, "demo", {});
     const handler = vi.fn(async () => {
       throw new Error("boom");
     });
+    const log = vi.fn();
     for (let i = 0; i < 3; i++) {
       db.update(jobs).set({ runAfter: 0 }).where(eq(jobs.id, id)).run();
-      await runWorkerOnce({ db, handlers: { demo: handler } });
+      await runWorkerOnce({ db, handlers: { demo: handler }, log });
     }
     const row = db.select().from(jobs).where(eq(jobs.id, id)).get()!;
     expect(row.status).toBe("failed");
     expect(row.attempts).toBe(3);
     expect(row.lastError).toBe("boom");
     expect(handler).toHaveBeenCalledTimes(3);
+    expect(log).toHaveBeenCalledTimes(3);
+    expect(log.mock.calls[0][0]).toContain("failed");
     cleanup();
   });
 

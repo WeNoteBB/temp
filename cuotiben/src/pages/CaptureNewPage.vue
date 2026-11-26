@@ -34,13 +34,11 @@ async function submit() {
     const blob = await compressImage(file.value);
     step.value = "上传原图…";
     const pageKey = await uploadImage(blob, "capture");
-    step.value = "创建拍题记录…";
+    step.value = "创建并排队切题…";
     const capture = await api.post<Capture>("/captures", {
       pageKey,
       subjectId: subjectId.value
     });
-    step.value = "排队切题…";
-    await api.post(`/captures/${capture.id}/process`);
     router.push(`/captures/${capture.id}`);
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "上传失败，请重试";

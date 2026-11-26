@@ -10,23 +10,59 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(`/api${path}`, {
-    method,
-    credentials: "include",
-    headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify(body) : undefined
-  });
-  const json = (await res.json()) as ApiResult<T>;
-  if (!json.ok) throw new ApiError(json.error.code, json.error.message);
-  return json.data;
+const DEFAULT_TIMEOUT_MS = 30_000;
+const UPLOAD_TIMEOUT_MS = 60_000;
+
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  timeoutMs = DEFAULT_TIMEOUT_MS
+): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`/api${path}`, {
+      method,
+      credentials: "include",
+      headers: body ? { "content-type": "application/json" } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+      signal: controller.signal
+    });
+    let json: ApiResult<T> | null = null;
+    try {
+      json = (await res.json()) as ApiResult<T>;
+    } catch {
+      json = null;
+    }
+    if (!json) {
+      throw new ApiError(
+        "BAD_RESPONSE",
+        res.ok ? "服务器返回异常，请重试" : `请求失败（${res.status}）`
+      );
+    }
+    if (!json.ok) throw new ApiError(json.error.code, json.error.message);
+    return json.data;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if ((error as { name?: string }).name === "AbortError") {
+      throw new ApiError("TIMEOUT", "请求超时，请重试");
+    }
+    throw new ApiError("NETWORK", "网络异常，请检查连接后重试");
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>("GET", path),
-  post: <T>(path: string, body?: unknown) => request<T>("POST", path, body),
-  patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body),
-  del: <T>(path: string) => request<T>("DELETE", path)
+  get: <T>(path: string, timeoutMs?: number) =>
+    request<T>("GET", path, undefined, timeoutMs),
+  post: <T>(path: string, body?: unknown, timeoutMs?: number) =>
+    request<T>("POST", path, body, timeoutMs),
+  patch: <T>(path: string, body?: unknown, timeoutMs?: number) =>
+    request<T>("PATCH", path, body, timeoutMs),
+  del: <T>(path: string, timeoutMs?: number) =>
+    request<T>("DELETE", path, undefined, timeoutMs)
 };
 
 export interface PresignResult {
@@ -44,12 +80,25 @@ export async function uploadImage(blob: Blob, purpose: "capture" | "attempt" | "
     contentType,
     size: blob.size
   });
-  const res = await fetch(presign.url, {
-    method: "PUT",
-    credentials: "include",
-    headers: presign.headers,
-    body: blob
-  });
-  if (!res.ok) throw new Error("图片上传失败");
-  return presign.key;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
+  try {
+    const res = await fetch(presign.url, {
+      method: "PUT",
+      credentials: "include",
+      headers: presign.headers,
+      body: blob,
+      signal: controller.signal
+    });
+    if (!res.ok) throw new ApiError("UPLOAD_FAILED", "图片上传失败");
+    return presign.key;
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if ((error as { name?: string }).name === "AbortError") {
+      throw new ApiError("TIMEOUT", "图片上传超时，请重试");
+    }
+    throw new ApiError("NETWORK", "图片上传失败，请检查网络");
+  } finally {
+    clearTimeout(timer);
+  }
 }

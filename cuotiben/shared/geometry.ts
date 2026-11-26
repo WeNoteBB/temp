@@ -1,6 +1,7 @@
 import type { BBox } from "./types";
 
 export const MIN_BOX_SIZE = 0.02;
+export const MAX_CAPTURE_QUESTIONS = 20;
 
 export function clampBbox(bbox: BBox): BBox {
   let [x, y, w, h] = bbox;

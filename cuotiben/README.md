@@ -125,12 +125,15 @@ npx playwright install chromium
 
 ## M2 拍题（Mock 版）
 
-- 列表页「拍」按钮 → 拍照/选图 → 压缩到长边 ≤ 2500px → 上传 → 建拍题记录 → 入队
+- 列表页「拍」按钮 → 拍照/选图 → 压缩到长边 ≤ 2500px → 上传 → 创建拍题记录（同一事务内入队）
 - 后端 worker 调 `MockOcrProvider`，返回 3 个题框（第 3 个低置信），写入 `captures.result_json`
 - 确认页可拖动/缩放/删除/补画框、改题干，顶部统一选科目和标签；框调整每 600ms 自动保存
-- 「批量入库」用 sharp 按最终框裁图（WebP + 480px 缩略图），事务内批量建题
+- 确认页最多 20 题；框支持方向键移动、Shift+方向键缩放、Delete 删除；请求默认 30s 超时，轮询失败可手动重试
+- 「批量入库」用 sharp 按最终框裁图（WebP + 480px 缩略图），事务内批量建题；确认成功同步 capture 的科目与最终题干
 - `OCR_PROVIDER=mock`；接真实 Qwen 时新增 `server/providers/qwen-ocr.ts` 并改 `createOcrProvider`，worker 与路由不用动
 - 失败 3 次后进入 `failed`，可重试或转「手动框选」；原始处理响应保存在 `result_json.raw`
+
+工程加固：worker 任务带 `userId` 且按归属查询；顶层与嵌套 bbox 统一 clamp；retry/状态更新在事务内；裁图只解码整页一次，事务失败会清理已写入的题图。
 
 ## Pad 人工检查清单
 

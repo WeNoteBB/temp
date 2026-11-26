@@ -1,7 +1,8 @@
 import { expect, type Page } from "@playwright/test";
 
-export async function loginNewUser(page: Page) {
-  const phone = `139${String(Math.floor(Math.random() * 1e8)).padStart(8, "0")}`;
+export async function loginNewUser(page: Page, workerIndex = 0) {
+  const suffix = `${String(workerIndex % 10)}${String(Date.now()).slice(-7)}`;
+  const phone = `139${suffix}`;
   await page.goto("/login");
   await page.fill('input[autocomplete="tel"]', phone);
   await page.fill('input[autocomplete="off"]', "FAMILY");

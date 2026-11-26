@@ -93,6 +93,67 @@ async function createCapture(
 }
 
 describe("captures", () => {
+  it("创建即入队，任务带 userId，worker 拒绝不匹配的用户", async () => {
+    const { app, db, storage, ocr, cleanup } = await makeApp();
+    const { cookie, userId } = await loginAs(app);
+    const id = await createCapture(app, cookie, await putPage(storage, userId));
+
+    const job = db.select().from(jobs).where(eq(jobs.type, "capture_process")).get();
+    expect(job?.status).toBe("pending");
+    expect(job?.payloadJson).toEqual({ captureId: id, userId });
+
+    await expect(
+      processCapture(
+        { db, storage, ocr },
+        { captureId: id, userId: "not-the-owner" },
+        { attempts: 1, maxAttempts: 3 }
+      )
+    ).rejects.toThrow("拍题记录不存在");
+
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/captures/${id}`,
+      cookies: { cb_session: cookie }
+    });
+    expect(res.json().data.status).toBe("uploaded");
+    cleanup();
+  });
+
+  it("嵌套 bbox 也会 clamp", async () => {
+    const custom: OcrProvider = {
+      extractPage: async () => ({
+        questions: [
+          {
+            bbox: [1.2, -0.2, 0.5, 0.5],
+            stemMd: "外层题",
+            confidence: 0.9,
+            subquestions: [
+              { no: "1", stemMd: "小问", bbox: [1.2, -0.2, 0.5, 0.5] }
+            ],
+            figures: [{ bbox: [-0.1, 0.9, 0.3, 0.3], kind: "figure" }]
+          }
+        ],
+        provider: "custom",
+        raw: {}
+      })
+    };
+    const { app, db, storage, ocr, cleanup } = await makeApp(custom);
+    const { cookie, userId } = await loginAs(app);
+    const id = await createCapture(app, cookie, await putPage(storage, userId));
+    await runWorkerOnce(worker({ db, storage, ocr }));
+
+    const res = await app.inject({
+      method: "GET",
+      url: `/api/captures/${id}`,
+      cookies: { cb_session: cookie }
+    });
+    const question = res.json().data.result.questions[0];
+    expect(question.bbox).toEqual([0.5, 0, 0.5, 0.5]);
+    expect(question.subquestions[0].bbox).toEqual([0.5, 0, 0.5, 0.5]);
+    expect(question.figures[0].bbox).toEqual([0, 0.7, 0.3, 0.3]);
+    cleanup();
+  });
+
   it("创建 → 入队 → worker 处理后进入 review", async () => {
     const { app, db, storage, ocr, cleanup } = await makeApp();
     const { cookie, userId } = await loginAs(app);
@@ -159,6 +220,7 @@ describe("captures", () => {
     const questions = before.json().data.result.questions;
     questions[0].stemMd = "改过的题干";
     questions[0].bbox = [0.2, 0.2, 0.3, 0.3];
+    questions[0].subquestions = [{ no: "1", stemMd: "小问", bbox: [1.2, -0.2, 0.5, 0.5] }];
 
     const patch = await app.inject({
       method: "PATCH",
@@ -175,10 +237,13 @@ describe("captures", () => {
     });
     expect(after.json().data.result.questions[0].stemMd).toBe("改过的题干");
     expect(after.json().data.result.questions[0].bbox).toEqual([0.2, 0.2, 0.3, 0.3]);
+    expect(after.json().data.result.questions[0].subquestions[0].bbox).toEqual([
+      0.5, 0, 0.5, 0.5
+    ]);
     cleanup();
   });
 
-  it("越权访问他人拍题返回 404", async () => {
+  it("越权访问他人拍题返回 404（读写接口）", async () => {
     const { app, storage, cleanup } = await makeApp();
     const owner = await loginAs(app, "13800138000");
     const other = await loginAs(app, "13800138001");
@@ -189,6 +254,33 @@ describe("captures", () => {
       cookies: { cb_session: other.cookie }
     });
     expect(res.statusCode).toBe(404);
+
+    const patch = await app.inject({
+      method: "PATCH",
+      url: `/api/captures/${id}/boxes`,
+      cookies: { cb_session: other.cookie },
+      payload: { questions: [] }
+    });
+    expect(patch.statusCode).toBe(404);
+
+    const confirm = await app.inject({
+      method: "POST",
+      url: `/api/captures/${id}/confirm`,
+      cookies: { cb_session: other.cookie },
+      payload: {
+        subjectId: 2,
+        tagIds: [],
+        questions: [
+          {
+            clientId: "x",
+            bbox: [0.1, 0.1, 0.5, 0.2],
+            stemMd: "题干",
+            confidence: 0.9
+          }
+        ]
+      }
+    });
+    expect(confirm.statusCode).toBe(404);
     cleanup();
   });
 

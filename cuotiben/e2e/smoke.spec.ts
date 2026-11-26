@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { loginNewUser } from "./helpers";
 
 test("登录 → 手动建题 → 手写订正 → 统计", async ({ page }) => {
-  await loginNewUser(page);
+  await loginNewUser(page, test.info().workerIndex);
 
   await page.getByRole("link", { name: "手动新增" }).click();
   await page.fill("textarea", "1+1=?");

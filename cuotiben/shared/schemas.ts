@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_CAPTURE_QUESTIONS } from "./geometry";
 
 export const phoneSchema = z.string().regex(/^1[3-9]\d{9}$/, "请输入 11 位手机号");
 
@@ -96,17 +97,17 @@ export const captureCreateSchema = z.object({
 });
 
 export const captureBoxesSchema = z.object({
-  questions: z.array(captureQuestionSchema).max(20)
+  questions: z.array(captureQuestionSchema).max(MAX_CAPTURE_QUESTIONS)
 });
 
 export const captureConfirmSchema = z.object({
   subjectId: z.number().int().positive(),
   tagIds: z.array(z.string().min(1).max(80)).max(30).default([]),
-  questions: z.array(captureQuestionSchema).min(1).max(20)
+  questions: z.array(captureQuestionSchema).min(1).max(MAX_CAPTURE_QUESTIONS)
 });
 
 export const pageExtractionSchema = z.object({
-  questions: z.array(captureQuestionSchema.omit({ clientId: true })).min(1).max(20),
+  questions: z.array(captureQuestionSchema.omit({ clientId: true })).min(1).max(MAX_CAPTURE_QUESTIONS),
   provider: z.string().min(1).max(40),
   raw: z.unknown()
 });
