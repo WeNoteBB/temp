@@ -2,23 +2,33 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import { z as zod } from "zod";
-import type { Capture, CaptureResult } from "../../shared/types";
+import sharp from "sharp";
+import type { BBox, Capture, CaptureResult } from "../../shared/types";
 import {
   captureBoxesSchema,
+  captureConfirmSchema,
   captureCreateSchema,
   pageExtractionSchema
 } from "../../shared/schemas";
 import { clampBbox } from "../../shared/geometry";
 import type { Db } from "../db/client";
-import { captures, jobs, subjects } from "../db/schema";
+import {
+  captures,
+  jobs,
+  questionAssets,
+  questions,
+  questionTags,
+  subjects
+} from "../db/schema";
 import type { StorageProvider } from "../providers/storage";
 import type { OcrProvider } from "../providers/ocr";
 import { enqueueJob, type JobHandlerContext } from "../jobs/worker";
 import { AppError } from "../errors";
-import { assertSubject } from "./questions";
+import { assertSubject, assertTags, stripMarkdown } from "./questions";
 
 export type CaptureCreateInput = z.infer<typeof captureCreateSchema>;
 export type CaptureBoxesInput = z.infer<typeof captureBoxesSchema>;
+export type CaptureConfirmInput = z.infer<typeof captureConfirmSchema>;
 
 function toCapture(row: typeof captures.$inferSelect): Capture {
   return {
@@ -156,6 +166,133 @@ export function manualReview(db: Db, userId: string, id: string): Capture {
     })
     .where(and(eq(captures.id, id), eq(captures.userId, userId)))
     .run();
+  return getCapture(db, userId, id);
+}
+
+async function cropQuestion(page: Buffer, bbox: BBox) {
+  const upright = await sharp(page).rotate().toBuffer();
+  const meta = await sharp(upright).metadata();
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+  if (!width || !height) throw new Error("图片读取失败");
+
+  const left = Math.max(0, Math.min(width - 1, Math.round(bbox[0] * width)));
+  const top = Math.max(0, Math.min(height - 1, Math.round(bbox[1] * height)));
+  const cropWidth = Math.max(1, Math.min(width - left, Math.round(bbox[2] * width)));
+  const cropHeight = Math.max(1, Math.min(height - top, Math.round(bbox[3] * height)));
+  const base = sharp(upright).extract({ left, top, width: cropWidth, height: cropHeight });
+  const full = await base.clone().webp({ quality: 85 }).toBuffer();
+  const thumb = await base
+    .clone()
+    .resize({ width: Math.min(480, cropWidth), withoutEnlargement: true })
+    .webp({ quality: 80 })
+    .toBuffer();
+
+  return { full, thumb, width: cropWidth, height: cropHeight };
+}
+
+export async function confirmCapture(
+  deps: { db: Db; storage: StorageProvider },
+  userId: string,
+  id: string,
+  input: CaptureConfirmInput
+): Promise<Capture> {
+  const { db, storage } = deps;
+  const row = loadOwnedCapture(db, userId, id);
+  if (row.status === "confirmed") {
+    throw new AppError(409, "CAPTURE_CONFIRMED", "这页已经入库");
+  }
+  if (row.status !== "review") {
+    throw new AppError(409, "CAPTURE_STATE", "当前状态不能入库");
+  }
+  assertSubject(db, input.subjectId);
+  assertTags(db, userId, input.tagIds);
+
+  const prepared = input.questions.map((question) => ({
+    ...question,
+    bbox: clampBbox(question.bbox),
+    stemMd: question.stemMd.trim()
+  }));
+  if (prepared.some((question) => !question.stemMd)) {
+    throw new AppError(400, "STEM_EMPTY", "每道题的题干都要填写");
+  }
+
+  const page = await storage.getObject(row.pageKey);
+  const now = Date.now();
+  const created: Array<{
+    questionId: string;
+    fullKey: string;
+    thumbKey: string;
+    width: number;
+    height: number;
+  }> = [];
+
+  for (const question of prepared) {
+    const questionId = randomUUID();
+    const cropped = await cropQuestion(page, question.bbox);
+    const fullKey = `u/${userId}/questions/${questionId}/page.webp`;
+    const thumbKey = `u/${userId}/questions/${questionId}/thumb.webp`;
+    await storage.putObject(fullKey, cropped.full, "image/webp");
+    await storage.putObject(thumbKey, cropped.thumb, "image/webp");
+    created.push({
+      questionId,
+      fullKey,
+      thumbKey,
+      width: cropped.width,
+      height: cropped.height
+    });
+  }
+
+  db.transaction((tx) => {
+    const updated = tx
+      .update(captures)
+      .set({ status: "confirmed", updatedAt: now })
+      .where(
+        and(eq(captures.id, id), eq(captures.userId, userId), eq(captures.status, "review"))
+      )
+      .run();
+    if (updated.changes === 0) {
+      throw new AppError(409, "CAPTURE_CONFIRMED", "这页已经入库");
+    }
+
+    prepared.forEach((question, index) => {
+      const item = created[index];
+      tx.insert(questions)
+        .values({
+          id: item.questionId,
+          userId,
+          subjectId: input.subjectId,
+          stemMd: question.stemMd,
+          stemPlain: stripMarkdown(question.stemMd),
+          source: "拍题",
+          captureId: id,
+          pageBbox: question.bbox,
+          thumbKey: item.thumbKey,
+          createdAt: now,
+          updatedAt: now
+        })
+        .run();
+      for (const tagId of [...new Set(input.tagIds)]) {
+        tx.insert(questionTags)
+          .values({ questionId: item.questionId, tagId })
+          .onConflictDoNothing()
+          .run();
+      }
+      tx.insert(questionAssets)
+        .values({
+          id: randomUUID(),
+          questionId: item.questionId,
+          kind: "page",
+          ossKey: item.fullKey,
+          width: item.width,
+          height: item.height,
+          bbox: null,
+          sort: 0
+        })
+        .run();
+    });
+  });
+
   return getCapture(db, userId, id);
 }
 

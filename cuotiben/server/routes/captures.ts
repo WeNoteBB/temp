@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { captureBoxesSchema, captureCreateSchema } from "../../shared/schemas";
+import { captureBoxesSchema, captureConfirmSchema, captureCreateSchema } from "../../shared/schemas";
 import { requireAuth } from "../auth/session";
 import {
+  confirmCapture,
   createCapture,
   enqueueProcess,
   getCapture,
@@ -50,5 +51,19 @@ export async function captureRoutes(app: FastifyInstance) {
   app.post("/api/captures/:id/manual", { preHandler: requireAuth }, async (req) => {
     const { id } = req.params as { id: string };
     return { ok: true, data: manualReview(app.db, req.user.id, id) };
+  });
+
+  app.post("/api/captures/:id/confirm", { preHandler: requireAuth }, async (req, reply) => {
+    const parsed = captureConfirmSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply
+        .code(400)
+        .send({ ok: false, error: { code: "BAD_REQUEST", message: parsed.error.issues[0].message } });
+    }
+    const { id } = req.params as { id: string };
+    return {
+      ok: true,
+      data: await confirmCapture({ db: app.db, storage: app.storage }, req.user.id, id, parsed.data)
+    };
   });
 }
