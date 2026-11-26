@@ -1,6 +1,7 @@
 import type { Db } from "./db/client";
 import type { AppConfig } from "./config";
 import type { StorageProvider } from "./providers/storage";
+import type { OcrProvider } from "./providers/ocr";
 import type { User } from "../shared/types";
 
 declare module "fastify" {
@@ -8,6 +9,7 @@ declare module "fastify" {
     db: Db;
     config: AppConfig & { isProd: boolean };
     storage: StorageProvider;
+    ocr: OcrProvider;
   }
 
   interface FastifyRequest {

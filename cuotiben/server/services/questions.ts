@@ -45,7 +45,7 @@ function masteryOf(list: Attempt[]): Mastery {
   return "learning";
 }
 
-function assertTags(db: Db, userId: string, tagIds: string[]) {
+export function assertTags(db: Db, userId: string, tagIds: string[]) {
   const unique = [...new Set(tagIds)];
   if (unique.length === 0) return;
   const found = db
@@ -64,7 +64,7 @@ function assertTags(db: Db, userId: string, tagIds: string[]) {
   }
 }
 
-function assertSubject(db: Db, subjectId: number) {
+export function assertSubject(db: Db, subjectId: number) {
   const subject = db.select().from(subjects).where(eq(subjects.id, subjectId)).get();
   if (!subject) throw new AppError(400, "SUBJECT_INVALID", "科目不存在");
 }
