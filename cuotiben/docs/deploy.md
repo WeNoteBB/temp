@@ -146,3 +146,72 @@ Pad 打开 `http://公网IP` 即可；验收完尽快换域名 + HTTPS。
 - 反向代理必须保留 Cookie 和 `X-Forwarded-Proto`
 - 不要暴露 `data/` 目录
 - `.env` 不要提交；百炼 key 泄露后立即在控制台删除重建
+
+## 9. 无 SSH：打包上传部署（IP + 8080）
+
+适合没有配置 SSH、只能在阿里云 Workbench 里操作的场景。
+
+### 本机打包
+
+```bash
+cd cuotiben
+npm run build
+
+cd ..
+tar -czf cuotiben-ip-deploy.tar.gz \
+  --exclude='cuotiben/node_modules' \
+  --exclude='cuotiben/data' \
+  --exclude='cuotiben/.env' \
+  --exclude='cuotiben/.git' \
+  --exclude='cuotiben/e2e' \
+  --exclude='cuotiben/server/test' \
+  --exclude='cuotiben/src/**/*.test.ts' \
+  --exclude='.DS_Store' \
+  cuotiben
+```
+
+压缩包里已带 `dist/`，服务器不需要再构建。
+
+### 服务器准备
+
+Ubuntu（当前服务器 nginx 显示 Ubuntu）：
+
+```bash
+apt-get update
+apt-get install -y git nginx sqlite3 curl
+curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
+apt-get install -y nodejs
+npm install -g pm2
+mkdir -p /srv/cuotiben /var/log/cuotiben
+```
+
+如果 `cat /etc/os-release` 显示不是 Ubuntu，告诉我，我换成 dnf/yum 命令。
+
+### 上传并启动
+
+用 Workbench 文件管理把 `cuotiben-ip-deploy.tar.gz` 上传到 `/srv/`，然后：
+
+```bash
+cd /srv
+tar -xzf cuotiben-ip-deploy.tar.gz
+cd cuotiben
+
+cp deploy/env.ip.example .env
+nano .env
+# 必填：DASHSCOPE_API_KEY、SESSION_SECRET（openssl rand -hex 32）
+# 确认 PUBLIC_BASE_URL=http://8.138.161.122:8080
+# 确认 COOKIE_SECURE=false
+
+npm ci
+pm2 start deploy/ecosystem-ip.cjs
+pm2 save
+
+cp deploy/nginx-ip-8080.conf /etc/nginx/sites-available/cuotiben
+ln -sf /etc/nginx/sites-available/cuotiben /etc/nginx/sites-enabled/cuotiben
+nginx -t && systemctl reload nginx
+
+curl http://127.0.0.1:8790/healthz
+curl -I http://127.0.0.1:8080/
+```
+
+Pad 打开 `http://8.138.161.122:8080`。HTTP 下 PWA 不能安装，但登录、拍题、手写、AI 都能用。
