@@ -5,6 +5,7 @@ import type { Db } from "./db/client";
 import type { AppConfig } from "./config";
 import type { StorageProvider } from "./providers/storage";
 import { createOcrProvider, type OcrProvider } from "./providers/ocr";
+import { createAiProvider, type AiProvider } from "./providers/ai";
 import { authRoutes } from "./routes/auth";
 import { subjectRoutes } from "./routes/subjects";
 import { tagRoutes } from "./routes/tags";
@@ -14,6 +15,7 @@ import { statsRoutes } from "./routes/stats";
 import { uploadRoutes } from "./routes/uploads";
 import { captureRoutes } from "./routes/captures";
 import { accountRoutes } from "./routes/account";
+import { variantRoutes } from "./routes/variants";
 import { AppError } from "./errors";
 
 export interface AppDeps {
@@ -21,6 +23,7 @@ export interface AppDeps {
   config: AppConfig;
   storage: StorageProvider;
   ocr?: OcrProvider;
+  ai?: AiProvider;
   isProd?: boolean;
 }
 
@@ -32,6 +35,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.decorate("config", { ...deps.config, isProd: deps.isProd ?? process.env.NODE_ENV === "production" });
   app.decorate("storage", deps.storage);
   app.decorate("ocr", deps.ocr ?? createOcrProvider(deps.config));
+  app.decorate("ai", deps.ai ?? createAiProvider(deps.config));
 
   await app.register(cookie, { secret: deps.config.sessionSecret });
 
@@ -58,6 +62,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(captureRoutes);
   await app.register(uploadRoutes);
   await app.register(accountRoutes);
+  await app.register(variantRoutes);
 
   app.get("/healthz", async () => ({ ok: true, data: { status: "ok" } }));
   return app;

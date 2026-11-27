@@ -32,6 +32,11 @@ export const router = createRouter({
       component: () => import("@/pages/QuestionDetailPage.vue")
     },
     { path: "/stats", name: "stats", component: () => import("@/pages/StatsPage.vue") },
+    {
+      path: "/practice/:id",
+      name: "practice",
+      component: () => import("@/pages/PracticePage.vue")
+    },
     { path: "/settings", name: "settings", component: () => import("@/pages/SettingsPage.vue") }
   ]
 });

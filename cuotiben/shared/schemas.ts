@@ -32,6 +32,38 @@ export const questionCreateSchema = z.object({
 
 export const questionUpdateSchema = questionCreateSchema.partial();
 
+const variantOptionSchema = z.object({
+  label: z.string().min(1).max(10),
+  textMd: z.string().min(1).max(2000)
+});
+
+export const variantGenerateSchema = z.object({
+  count: z.number().int().min(1).max(3).default(2),
+  difficulty: z.number().int().min(1).max(5).optional()
+});
+
+export const variantDraftSchema = z.object({
+  stemMd: z.string().min(1).max(20000),
+  options: z.array(variantOptionSchema).max(10).optional(),
+  answerMd: z.string().min(1).max(20000),
+  explanationMd: z.string().min(1).max(20000),
+  difficulty: z.number().int().min(1).max(5),
+  knowledgePoints: z.array(z.string().min(1).max(40)).max(10).default([])
+});
+
+export const variantDraftListSchema = z.object({
+  variants: z.array(variantDraftSchema).min(1).max(3)
+});
+
+export const variantUpdateSchema = z.object({
+  stemMd: z.string().min(1).max(20000).optional(),
+  options: z.array(variantOptionSchema).max(10).nullish(),
+  answerMd: z.string().min(1).max(20000).optional(),
+  explanationMd: z.string().min(1).max(20000).optional(),
+  difficulty: z.number().int().min(1).max(5).optional(),
+  knowledgePoints: z.array(z.string().min(1).max(40)).max(10).optional()
+});
+
 export const attemptCreateSchema = z.object({
   targetType: z.enum(["question", "variant"]),
   targetId: z.string().uuid(),

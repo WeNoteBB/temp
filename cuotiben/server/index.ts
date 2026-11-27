@@ -8,6 +8,7 @@ import { seed } from "./db/seed";
 import { createStorageProvider } from "./providers/storage-factory";
 import { startWorker } from "./jobs/worker";
 import { createOcrProvider } from "./providers/ocr";
+import { createAiProvider } from "./providers/ai";
 import { processCapture } from "./services/captures";
 
 const config = loadConfig();
@@ -20,7 +21,8 @@ seed(db, config.devInviteCode);
 
 const storage = createStorageProvider(config);
 const ocr = createOcrProvider(config);
-const app = await buildApp({ db, config, storage, ocr });
+const ai = createAiProvider(config);
+const app = await buildApp({ db, config, storage, ocr, ai });
 startWorker({
   db,
   pollMs: 500,

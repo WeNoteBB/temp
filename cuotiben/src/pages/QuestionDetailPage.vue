@@ -8,7 +8,7 @@ import HandwritingCanvas from "@/components/HandwritingCanvas.vue";
 import MarkdownView from "@/components/MarkdownView.vue";
 import AttemptTimeline from "@/components/AttemptTimeline.vue";
 import TagPicker from "@/components/TagPicker.vue";
-import type { Attempt, Question, Subject, Tag } from "@shared/types";
+import type { Attempt, Question, Subject, Tag, Variant } from "@shared/types";
 
 interface CanvasExposed {
   toBlob(): Promise<Blob | null>;
@@ -22,13 +22,16 @@ const question = ref<Question | null>(null);
 const attempts = ref<Attempt[]>([]);
 const subjects = ref<Subject[]>([]);
 const tags = ref<Tag[]>([]);
+const variants = ref<Variant[]>([]);
 const loading = ref(true);
 const submitting = ref(false);
+const generating = ref(false);
 const savingEdit = ref(false);
 const editing = ref(false);
 const uploadingAsset = ref(false);
 const note = ref("");
 const error = ref("");
+const variantError = ref("");
 const message = ref("");
 const canvas = ref<CanvasExposed | null>(null);
 const startedAt = ref(Date.now());
@@ -48,16 +51,18 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [q, a, s, t] = await Promise.all([
+    const [q, a, s, t, v] = await Promise.all([
       api.get<Question>(`/questions/${id.value}`),
       api.get<Attempt[]>(`/attempts?targetType=question&targetId=${id.value}`),
       api.get<Subject[]>("/subjects"),
-      api.get<Tag[]>("/tags")
+      api.get<Tag[]>("/tags"),
+      api.get<Variant[]>(`/questions/${id.value}/variants`)
     ]);
     question.value = q;
     attempts.value = a;
     subjects.value = s;
     tags.value = t;
+    variants.value = v;
     startedAt.value = Date.now();
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "加载失败";
@@ -142,6 +147,33 @@ async function removeAsset(assetId: string) {
     await load();
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "删除配图失败";
+  }
+}
+
+async function generateAiVariants() {
+  if (!question.value) return;
+  generating.value = true;
+  variantError.value = "";
+  try {
+    variants.value = await api.post<Variant[]>(
+      `/questions/${question.value.id}/variants`,
+      { count: 2 },
+      120_000
+    );
+  } catch (e) {
+    variantError.value = e instanceof ApiError ? e.message : "生成失败";
+  } finally {
+    generating.value = false;
+  }
+}
+
+async function removeVariant(variantId: string) {
+  if (!window.confirm("删除这道变式题？")) return;
+  try {
+    await api.del(`/variants/${variantId}`);
+    variants.value = variants.value.filter((item) => item.id !== variantId);
+  } catch (e) {
+    variantError.value = e instanceof ApiError ? e.message : "删除失败";
   }
 }
 
@@ -320,6 +352,42 @@ onMounted(load);
         <p class="muted">这道题已归档，恢复后才能继续订正。</p>
         <h2 style="margin-top: 18px">订正记录</h2>
         <AttemptTimeline :attempts="attempts" @remove="removeAttempt" />
+      </div>
+    </div>
+
+    <div v-if="question" class="pane" style="margin-top: 16px">
+      <div class="pane-head">
+        <h2>举一反三</h2>
+        <span class="spacer" />
+        <button
+          class="btn primary small"
+          type="button"
+          :disabled="generating || question.status !== 'active'"
+          @click="generateAiVariants"
+        >
+          {{ generating ? "生成中…" : "AI 生成变式题" }}
+        </button>
+      </div>
+      <p v-if="variantError" class="error" role="alert">{{ variantError }}</p>
+      <p v-if="variants.length === 0" class="muted small">还没有变式题。点右上角生成。</p>
+      <div v-for="variant in variants" :key="variant.id" class="variant-card">
+        <MarkdownView :source="variant.stemMd" />
+        <details class="variant-answer">
+          <summary>答案与解析</summary>
+          <MarkdownView :source="variant.answerMd" />
+          <MarkdownView :source="variant.explanationMd" />
+        </details>
+        <div v-if="variant.knowledgePoints.length" class="tag-row">
+          <span v-for="point in variant.knowledgePoints" :key="point" class="tag">
+            {{ point }}
+          </span>
+        </div>
+        <div class="form-actions">
+          <router-link class="btn small" :to="`/practice/${variant.id}`">练习</router-link>
+          <button class="btn danger small" type="button" @click="removeVariant(variant.id)">
+            删除
+          </button>
+        </div>
       </div>
     </div>
   </section>

@@ -36,6 +36,10 @@ export default defineConfig({
     }
   },
   test: {
-    exclude: ["e2e/**", "node_modules/**", "dist/**"]
+    exclude: ["e2e/**", "node_modules/**", "dist/**"],
+    env: {
+      OCR_PROVIDER: "mock",
+      AI_PROVIDER: "mock"
+    }
   }
 });

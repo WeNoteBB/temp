@@ -95,7 +95,8 @@ npx playwright install chromium
 | `DASHSCOPE_API_KEY` | 空 | 阿里云百炼 API Key（北京地域） |
 | `DASHSCOPE_BASE_URL` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI 兼容地址 |
 | `QWEN_OCR_MODEL` | `qwen3.5-ocr` | Qwen OCR 模型 |
-| `AI_PROVIDER` | `mock` | `mock` / `qwen`（M3 再接） |
+| `QWEN_AI_MODEL` | `qwen3.8-flash` | 变式题生成模型 |
+| `AI_PROVIDER` | `mock` | `mock` / `qwen`；填好 key 后可改 `qwen` |
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | 生成外链时使用 |
 
 ## 数据与上传
@@ -129,13 +130,15 @@ npx playwright install chromium
 - 基础统计：错题数、订正次数、正确率、连续订正天数、按科目/标签拆分、近 30 天趋势
 - 设置页：账号、存储用量、数据导出、注销账号
 - PWA 图标与离线壳（workbox）
+- AI 举一反三：Qwen / Mock 生成变式题，答案默认折叠；练习页手写作答 → 查看答案解析 → 自评对错并记录 `variant` 订正
+- AI 用量写入 `ai_usage`（模型、输入/输出 token）
 
 未做（M2 / M3）：
 
 - 框合并/拆分、配图重裁、自动模糊姓名
 - 每题独立标签、拍题创建幂等、多页/跨页拍题
 - 断网待上传队列、自动批改手写答案
-- AI 变式题生成、练习模式、复习队列/提醒
+- 复习队列/提醒、AI 讲题追问
 - 支付 / 家长端 / 管理后台 / 商用多实例架构
 - Pad 真机验收、生产部署与压测（部署配置见 `docs/deploy.md`）
 

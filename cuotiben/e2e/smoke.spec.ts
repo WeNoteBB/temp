@@ -15,6 +15,7 @@ test("登录 → 手动建题 → 手写订正 → 统计", async ({ page }) => 
   await expect(page.getByText("E2E 编辑后的题干")).toBeVisible();
 
   const canvas = page.locator("canvas");
+  await canvas.evaluate((el) => el.scrollIntoView({ block: "center", inline: "nearest" }));
   const box = await canvas.boundingBox();
   if (!box) throw new Error("canvas not found");
   await page.mouse.move(box.x + 30, box.y + 40);

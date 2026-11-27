@@ -9,15 +9,24 @@ export default defineConfig({
     baseURL: "http://localhost:5173",
     trace: "on-first-retry"
   },
-  webServer: {
-    command: "npm run dev",
-    url: "http://localhost:5173",
-    reuseExistingServer: false,
-    timeout: 120_000,
-    env: {
-      OCR_PROVIDER: "mock",
-      DATABASE_PATH: "./data/e2e.db",
-      UPLOAD_DIR: "./data/e2e-uploads"
+  webServer: [
+    {
+      command: "npm run dev:server",
+      url: "http://localhost:8787/healthz",
+      reuseExistingServer: false,
+      timeout: 120_000,
+      env: {
+        OCR_PROVIDER: "mock",
+        AI_PROVIDER: "mock",
+        DATABASE_PATH: "./data/e2e.db",
+        UPLOAD_DIR: "./data/e2e-uploads"
+      }
+    },
+    {
+      command: "npm run dev:web",
+      url: "http://localhost:5173",
+      reuseExistingServer: false,
+      timeout: 120_000
     }
-  }
+  ]
 });

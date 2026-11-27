@@ -1007,6 +1007,36 @@ select {
   margin-top: 0;
 }
 
+.variant-card {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.variant-answer summary {
+  cursor: pointer;
+  color: var(--primary);
+  font-size: 14px;
+}
+
+.variant-answer .markdown {
+  margin-top: 8px;
+}
+
+.practice-options p {
+  margin: 6px 0;
+}
+
+.practice-answer {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
 @media (max-width: 900px) {
   .capture-review {
     grid-template-columns: 1fr;
