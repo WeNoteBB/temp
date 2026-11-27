@@ -14,8 +14,12 @@ function parseDimension(value: unknown): TagDimension | undefined {
 
 export async function tagRoutes(app: FastifyInstance) {
   app.get("/api/tags", { preHandler: requireAuth }, async (req) => {
-    const dimension = parseDimension((req.query as { dimension?: string }).dimension);
-    return { ok: true, data: listTags(app.db, req.user.id, dimension) };
+    const query = req.query as { dimension?: string; includeInactive?: string };
+    const dimension = parseDimension(query.dimension);
+    return {
+      ok: true,
+      data: listTags(app.db, req.user.id, dimension, query.includeInactive === "1")
+    };
   });
 
   app.post("/api/tags", { preHandler: requireAuth }, async (req, reply) => {

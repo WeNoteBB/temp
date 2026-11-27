@@ -5,7 +5,7 @@ import { loadConfig } from "./config";
 import { openDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import { seed } from "./db/seed";
-import { LocalStorageProvider } from "./providers/local-storage";
+import { createStorageProvider } from "./providers/storage-factory";
 import { startWorker } from "./jobs/worker";
 import { createOcrProvider } from "./providers/ocr";
 import { processCapture } from "./services/captures";
@@ -18,7 +18,7 @@ const { db } = openDb(config.databasePath);
 runMigrations(db);
 seed(db, config.devInviteCode);
 
-const storage = new LocalStorageProvider(config.uploadDir);
+const storage = createStorageProvider(config);
 const ocr = createOcrProvider(config);
 const app = await buildApp({ db, config, storage, ocr });
 startWorker({

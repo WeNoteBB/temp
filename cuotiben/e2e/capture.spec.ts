@@ -35,6 +35,7 @@ test("拍整页 → Mock 切题 → 调整 → 批量入库", async ({ page }) =
   await page.getByRole("button", { name: "批量入库" }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
   await expect(page.locator(".question-card")).toHaveCount(2);
+  await expect(page.locator(".question-thumb")).toHaveCount(2);
   await expect(page.getByText("E2E 拍题入库题干")).toBeVisible();
   const card = page.locator(".question-card").filter({ hasText: "E2E 拍题入库题干" });
   await expect(card.locator(".tag").first()).toHaveText(tagName);

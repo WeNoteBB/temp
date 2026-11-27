@@ -2,6 +2,7 @@
 import type { Attempt } from "@shared/types";
 
 const props = defineProps<{ attempts: Attempt[] }>();
+const emit = defineEmits<{ remove: [id: string] }>();
 
 function formatDateTime(ts: number) {
   const d = new Date(ts);
@@ -32,6 +33,10 @@ function duration(ms: number | null) {
         </div>
         <p v-if="a.note" class="muted small">{{ a.note }}</p>
       </div>
+      <span class="spacer" />
+      <button class="btn ghost small attempt-remove" type="button" @click="emit('remove', a.id)">
+        删除
+      </button>
     </div>
   </div>
 </template>

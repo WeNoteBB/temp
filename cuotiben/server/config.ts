@@ -8,8 +8,16 @@ export interface AppConfig {
   sessionSecret: string;
   devInviteCode: string;
   storageDriver: "local" | "oss";
+  ossRegion: string;
+  ossBucket: string;
+  ossAccessKeyId: string;
+  ossAccessKeySecret: string;
+  ossEndpoint: string;
   ocrProvider: "mock" | "qwen";
   aiProvider: "mock" | "qwen";
+  dashscopeApiKey: string;
+  dashscopeBaseUrl: string;
+  qwenOcrModel: string;
   publicBaseUrl: string;
 }
 
@@ -22,8 +30,17 @@ export function loadConfig(): AppConfig {
     sessionSecret: process.env.SESSION_SECRET ?? "dev-secret-change-me",
     devInviteCode: process.env.DEV_INVITE_CODE ?? "FAMILY",
     storageDriver: (process.env.STORAGE_DRIVER as AppConfig["storageDriver"]) ?? "local",
+    ossRegion: process.env.OSS_REGION ?? "oss-cn-beijing",
+    ossBucket: process.env.OSS_BUCKET ?? "",
+    ossAccessKeyId: process.env.OSS_ACCESS_KEY_ID ?? "",
+    ossAccessKeySecret: process.env.OSS_ACCESS_KEY_SECRET ?? "",
+    ossEndpoint: process.env.OSS_ENDPOINT ?? "",
     ocrProvider: (process.env.OCR_PROVIDER as AppConfig["ocrProvider"]) ?? "mock",
     aiProvider: (process.env.AI_PROVIDER as AppConfig["aiProvider"]) ?? "mock",
+    dashscopeApiKey: process.env.DASHSCOPE_API_KEY ?? "",
+    dashscopeBaseUrl:
+      process.env.DASHSCOPE_BASE_URL ?? "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    qwenOcrModel: process.env.QWEN_OCR_MODEL ?? "qwen3.5-ocr",
     publicBaseUrl: process.env.PUBLIC_BASE_URL ?? "http://localhost:5173"
   };
 }

@@ -3,8 +3,8 @@
 Pad 优先的错题本：登录 → 拍整页 / 手动建题 → 打标签 → 手写订正 → 看统计。
 
 当前 M1 已完成（登录、手动建题、标签、手写订正、统计）。
-M2 第一版已接入拍题链路：整页上传 → Mock 切题 → 人工调框 → 批量入库。
-真实 Qwen OCR 与 OSS 尚未接入，接口已预留。
+M2 已接入拍题链路：整页上传 → 切题（Mock / Qwen OCR）→ 人工调框 → 批量入库。
+Qwen OCR 已实现，默认仍用 Mock；配置 `DASHSCOPE_API_KEY` 后把 `OCR_PROVIDER` 改为 `qwen`。OSS 尚未接入。
 
 ## 技术栈
 
@@ -64,10 +64,13 @@ npx playwright install chromium
 | 命令 | 说明 |
 |---|---|
 | `npm run dev` | 同时起 API（tsx watch）和前端（Vite） |
+| `npm run start` | 生产模式起 API |
 | `npm run build` | 类型检查 + 生产构建 |
 | `npm run typecheck` | 服务端 tsc + 前端 vue-tsc |
-| `npm test` | Vitest：接口 / 服务 / 单元测试（含共享 schema、拍题框、OCR、worker、存储） |
-| `npm run test:e2e` | Playwright 冒烟（登录→建题→手写→订正→统计；拍题→切题→调框→批量入库） |
+| `npm test` | Vitest：接口 / 服务 / 组件 / 单元测试 |
+| `npm run test:e2e` | Playwright E2E（使用独立 `data/e2e.db`，强制 Mock OCR） |
+| `npm run backup` | SQLite + uploads 备份，保留 30 天 |
+| `npm run eval:ocr -- <图片目录> [科目]` | 批量跑 OCR，输出 `ocr-eval-*.json` |
 | `npm run db:generate` | 改完 `server/db/schema.ts` 后生成迁移 |
 | `npm run db:migrate` | 手动跑迁移（正常启动时自动跑） |
 | `npm run seed` | 手动补种子（科目 / 预置标签 / 开发邀请码） |
@@ -82,8 +85,16 @@ npx playwright install chromium
 | `UPLOAD_DIR` | `./data/uploads` | 本地上传目录 |
 | `SESSION_SECRET` | `dev-secret-change-me` | Cookie 签名密钥，**生产必须换** |
 | `DEV_INVITE_CODE` | `FAMILY` | 种子写入的开发邀请码 |
-| `STORAGE_DRIVER` | `local` | `local` / `oss`（OSS 为预留） |
-| `OCR_PROVIDER` | `mock` | `mock` / `qwen`（当前用 Mock，真实 Qwen 待接入） |
+| `STORAGE_DRIVER` | `local` | `local` / `oss` |
+| `OSS_REGION` | `oss-cn-beijing` | OSS 地域 |
+| `OSS_BUCKET` | 空 | OSS Bucket |
+| `OSS_ACCESS_KEY_ID` | 空 | OSS AccessKey |
+| `OSS_ACCESS_KEY_SECRET` | 空 | OSS Secret |
+| `OSS_ENDPOINT` | 空 | 自定义 endpoint，可空 |
+| `OCR_PROVIDER` | `mock` | `mock` / `qwen`；填好 key 后改 `qwen` |
+| `DASHSCOPE_API_KEY` | 空 | 阿里云百炼 API Key（北京地域） |
+| `DASHSCOPE_BASE_URL` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI 兼容地址 |
+| `QWEN_OCR_MODEL` | `qwen3.5-ocr` | Qwen OCR 模型 |
 | `AI_PROVIDER` | `mock` | `mock` / `qwen`（M3 再接） |
 | `PUBLIC_BASE_URL` | `http://localhost:5173` | 生成外链时使用 |
 
@@ -94,6 +105,7 @@ npx playwright install chromium
 - 手写订正图通过 `POST /api/uploads/presign` 拿上传地址，再 `PUT` 到本地存储。
 - 文件只能通过 `GET /files/*` 读取，要求登录且只能访问自己的 `u/<userId>/` 前缀；
   `data/` 本身不要配成静态目录对外暴露。
+- `STORAGE_DRIVER=oss` 时使用 OSS Provider，需要配齐 `OSS_*`；本地自用保持 `local` 即可。
 
 ## API 约定
 
@@ -106,32 +118,37 @@ npx playwright install chromium
 
 已做：
 
-- 手机号 + 邀请码登录（登录即注册）、登出、前端路由守卫
+- 手机号 + 邀请码登录（登录即注册）、登出、前端路由守卫、登录限流
 - 语文 / 数学 / 英语三科
-- 手动新建错题（Markdown 题干）、软删除；编辑接口已留，界面暂未做
-- 预置标签只读；自定义标签在设置页增删；建题/筛选时可选
-- 错题列表：按科目、关键词、标签筛选，按最近/错误次数/最近订正排序
-- 错题详情：手写答题区（笔、橡皮、撤销/重做、清空、颜色/粗细、手指开关）
+- 手动新建错题（Markdown 题干）、编辑题干/科目/来源/标签、归档/恢复、软删除
+- 预置标签只读；自定义标签新增、重命名、排序、停用/启用、删除
+- 错题列表：按科目、关键词、标签、掌握状态、最近 7/30 天筛选，三种排序，显示题图缩略图
+- 错题详情：手写答题区（笔、橡皮、撤销/重做、清空、颜色/粗细、手指开关、空白/横线/方格背景、全屏）
 - 手写草稿每 3 秒自动存 IndexedDB，按题恢复，刷新/断网不丢未提交笔迹
-- 每次订正上传一张手写图，人工标记「正确 / 错误」，记录时间与用时
-- 基础统计：错题数、订正次数、正确率，按科目/标签拆分，近 30 天趋势
-- PWA 基本配置（离线壳由 workbox 生成）
+- 每次订正上传一张手写图，人工标记「正确 / 错误」，记录时间、用时和备注；可删除误记记录
+- 基础统计：错题数、订正次数、正确率、连续订正天数、按科目/标签拆分、近 30 天趋势
+- 设置页：账号、存储用量、数据导出、注销账号
+- PWA 图标与离线壳（workbox）
 
 未做（M2 / M3）：
 
-- AI 变式题生成与练习模式
-- 支付 / 家长端 / 自动批改 / 遗忘曲线复习队列
-- 多端草稿冲突合并；PWA 图标尚未配置（装到桌面会缺图标）
+- 框合并/拆分、配图重裁、自动模糊姓名
+- 每题独立标签、拍题创建幂等、多页/跨页拍题
+- 断网待上传队列、自动批改手写答案
+- AI 变式题生成、练习模式、复习队列/提醒
+- 支付 / 家长端 / 管理后台 / 商用多实例架构
+- Pad 真机验收、生产部署与压测（部署配置见 `docs/deploy.md`）
 
-## M2 拍题（Mock 版）
+## M2 拍题（Mock / Qwen）
 
 - 列表页「拍」按钮 → 拍照/选图 → 压缩到长边 ≤ 2500px → 上传 → 创建拍题记录（同一事务内入队）
 - 后端 worker 调 `MockOcrProvider`，返回 3 个题框（第 3 个低置信），写入 `captures.result_json`
 - 确认页可拖动/缩放/删除/补画框、改题干，顶部统一选科目和标签；框调整每 600ms 自动保存
 - 确认页最多 20 题；框支持方向键移动、Shift+方向键缩放、Delete 删除；请求默认 30s 超时，轮询失败可手动重试
 - 「批量入库」用 sharp 按最终框裁图（WebP + 480px 缩略图），事务内批量建题；确认成功同步 capture 的科目与最终题干
-- `OCR_PROVIDER=mock`；接真实 Qwen 时新增 `server/providers/qwen-ocr.ts` 并改 `createOcrProvider`，worker 与路由不用动
+- `OCR_PROVIDER=mock` 时用假数据；改 `qwen` 并填 `DASHSCOPE_API_KEY` 后走 `server/providers/qwen-ocr.ts`（OpenAI 兼容接口，`qwen3.5-ocr`），worker 与路由不用动
 - 失败 3 次后进入 `failed`，可重试或转「手动框选」；原始处理响应保存在 `result_json.raw`
+- 拍题接口有每用户限流；存储支持本地 / OSS Provider；详细部署见 `docs/deploy.md`
 
 工程加固：worker 任务带 `userId` 且按归属查询；顶层与嵌套 bbox 统一 clamp；retry/状态更新在事务内；裁图只解码整页一次，事务失败会清理已写入的题图。
 

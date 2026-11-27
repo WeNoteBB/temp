@@ -399,6 +399,15 @@ select {
   overflow: hidden;
 }
 
+.question-thumb {
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
 .tag-row {
   display: flex;
   flex-wrap: wrap;
@@ -481,6 +490,23 @@ select {
   font-size: 16px;
 }
 
+.pane-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.pane-head h2 {
+  margin: 0;
+}
+
+.edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .markdown {
   line-height: 1.75;
   font-size: 16px;
@@ -520,11 +546,52 @@ select {
   background: #fff;
 }
 
+.asset-item {
+  position: relative;
+}
+
+.asset-remove {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.asset-upload {
+  display: inline-flex;
+  align-items: center;
+}
+
+.asset-upload input {
+  display: none;
+}
+
 .canvas-wrap {
+  position: relative;
   border: 1px dashed var(--border);
   border-radius: 12px;
   overflow: hidden;
   background: #fff;
+}
+
+.canvas-wrap.fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  border-radius: 0;
+  border: none;
+  display: flex;
+  align-items: stretch;
+}
+
+.canvas-wrap.fullscreen .handwriting-canvas {
+  height: 100% !important;
+}
+
+.fullscreen-exit {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 1;
 }
 
 .handwriting-canvas {
@@ -583,6 +650,30 @@ select {
 .attempt-item img {
   width: 120px;
   flex: none;
+}
+
+.attempt-item .spacer {
+  flex: 1;
+}
+
+.attempt-remove {
+  flex: none;
+}
+
+.tag-manage-row {
+  flex-wrap: wrap;
+}
+
+.tag-manage-row.inactive {
+  opacity: 0.65;
+}
+
+.tag-rename-input {
+  width: 140px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
 }
 
 .stats-grid {

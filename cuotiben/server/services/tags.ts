@@ -7,17 +7,21 @@ import type { Db } from "../db/client";
 import { questionTags, tags } from "../db/schema";
 import { AppError } from "../errors";
 
-export function listTags(db: Db, userId: string, dimension?: TagDimension): Tag[] {
+export function listTags(
+  db: Db,
+  userId: string,
+  dimension?: TagDimension,
+  includeInactive = false
+): Tag[] {
+  const conditions = [
+    or(isNull(tags.userId), eq(tags.userId, userId)),
+    dimension ? eq(tags.dimension, dimension) : undefined
+  ];
+  if (!includeInactive) conditions.push(eq(tags.active, true));
   return db
     .select()
     .from(tags)
-    .where(
-      and(
-        or(isNull(tags.userId), eq(tags.userId, userId)),
-        eq(tags.active, true),
-        dimension ? eq(tags.dimension, dimension) : undefined
-      )
-    )
+    .where(and(...conditions))
     .orderBy(tags.dimension, tags.sort)
     .all() as Tag[];
 }

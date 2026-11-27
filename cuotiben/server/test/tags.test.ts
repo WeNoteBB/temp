@@ -32,6 +32,42 @@ describe("tags", () => {
     await cleanup();
   });
 
+  it("停用后的自定义标签默认不返回，管理接口可包含", async () => {
+    const { app, cleanup } = await createTestApp();
+    const cookie = await login(app);
+    const created = await app.inject({
+      method: "POST",
+      url: "/api/tags",
+      cookies: { cb_session: cookie },
+      payload: { dimension: "unit", name: "待停用标签" }
+    });
+    const id = created.json().data.id as string;
+
+    const disabled = await app.inject({
+      method: "PATCH",
+      url: `/api/tags/${id}`,
+      cookies: { cb_session: cookie },
+      payload: { active: false }
+    });
+    expect(disabled.statusCode).toBe(200);
+
+    const normal = await app.inject({
+      method: "GET",
+      url: "/api/tags",
+      cookies: { cb_session: cookie }
+    });
+    expect(normal.json().data.some((t: { id: string }) => t.id === id)).toBe(false);
+
+    const managed = await app.inject({
+      method: "GET",
+      url: "/api/tags?includeInactive=1",
+      cookies: { cb_session: cookie }
+    });
+    const item = managed.json().data.find((t: { id: string }) => t.id === id);
+    expect(item.active).toBe(false);
+    await cleanup();
+  });
+
   it("只能修改自己的标签", async () => {
     const { app, cleanup } = await createTestApp();
     const cookieA = await login(app, "13800138000");

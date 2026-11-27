@@ -117,11 +117,14 @@ export function enqueueProcess(db: Db, userId: string, id: string): Capture {
   if (row.status === "confirmed") {
     throw new AppError(409, "CAPTURE_CONFIRMED", "这页已经入库");
   }
-  if (row.status === "review" || row.status === "processing") {
+  if (row.status === "review") {
     return toCapture(row);
   }
   if (row.status === "failed") {
     throw new AppError(409, "CAPTURE_STATE", "拍题失败，请先重试或手动框选");
+  }
+  if (row.status === "processing" && hasActiveJob(db, id)) {
+    return toCapture(row);
   }
   db.transaction((tx) => {
     if (hasActiveJob(tx, id)) return;

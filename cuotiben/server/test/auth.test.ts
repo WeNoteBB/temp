@@ -55,4 +55,19 @@ describe("auth", () => {
     expect(res.statusCode).toBe(401);
     cleanup();
   });
+
+  it("登录接口有频率限制", async () => {
+    const { app, cleanup } = await makeApp();
+    let last;
+    for (let i = 0; i < 11; i++) {
+      last = await app.inject({
+        method: "POST",
+        url: "/api/auth/login",
+        payload: { phone: "13800138000", inviteCode: "FAMILY" }
+      });
+    }
+    expect(last?.statusCode).toBe(429);
+    expect(last?.json().error.code).toBe("RATE_LIMITED");
+    cleanup();
+  });
 });

@@ -54,6 +54,10 @@ onMounted(load);
           <span class="muted small">正确率</span>
           <strong>{{ pct(stats.correctRate) }}</strong>
         </div>
+        <div class="stat-card">
+          <span class="muted small">连续订正</span>
+          <strong>{{ stats.streakDays }} 天</strong>
+        </div>
       </div>
 
       <div class="pane" style="margin-bottom: 16px">

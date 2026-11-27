@@ -3,6 +3,7 @@ import { getStroke } from "perfect-freehand";
 import { pushStroke, redo as redoState, undo as undoState, type Point, type Stroke } from "@/lib/strokes";
 
 export type Tool = "pen" | "eraser";
+export type Background = "blank" | "lined" | "grid";
 
 export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
   const strokes = ref<Stroke[]>([]);
@@ -11,6 +12,7 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
   const color = ref("#1d2433");
   const size = ref(3);
   const allowFinger = ref(false);
+  const background = ref<Background>("blank");
   const drawing = ref(false);
 
   let current: Stroke | null = null;
@@ -64,6 +66,31 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     c.fill();
   }
 
+  function drawBackground(c: CanvasRenderingContext2D, width: number, height: number) {
+    c.save();
+    c.fillStyle = "#ffffff";
+    c.fillRect(0, 0, width, height);
+    if (background.value !== "blank") {
+      c.strokeStyle = "#e5e7eb";
+      c.lineWidth = 1;
+      for (let y = 36; y < height; y += 36) {
+        c.beginPath();
+        c.moveTo(0, y);
+        c.lineTo(width, y);
+        c.stroke();
+      }
+      if (background.value === "grid") {
+        for (let x = 36; x < width; x += 36) {
+          c.beginPath();
+          c.moveTo(x, 0);
+          c.lineTo(x, height);
+          c.stroke();
+        }
+      }
+    }
+    c.restore();
+  }
+
   function render() {
     const canvas = canvasRef.value;
     const c = ctx();
@@ -71,7 +98,10 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     const dpr = window.devicePixelRatio || 1;
     c.save();
     c.setTransform(dpr, 0, 0, dpr, 0, 0);
-    c.clearRect(0, 0, canvas.width / dpr, canvas.height / dpr);
+    const width = canvas.width / dpr;
+    const height = canvas.height / dpr;
+    c.clearRect(0, 0, width, height);
+    drawBackground(c, width, height);
     for (const stroke of strokes.value) drawStroke(c, stroke);
     c.restore();
   }
@@ -178,6 +208,7 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     c.fillStyle = "#ffffff";
     c.fillRect(0, 0, off.width, off.height);
     c.scale(2, 2);
+    drawBackground(c, width, height);
     for (const stroke of strokes.value) drawStroke(c, stroke);
     return new Promise((resolve) => {
       off.toBlob((blob) => resolve(blob), "image/webp", 0.85);
@@ -200,6 +231,7 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     color,
     size,
     allowFinger,
+    background,
     canUndo,
     canRedo,
     isEmpty,

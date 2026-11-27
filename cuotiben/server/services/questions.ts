@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, like, lte, or } from "drizzle-orm";
 import type { z } from "zod";
 import type {
   Attempt,
@@ -145,6 +145,9 @@ export interface QuestionFilters {
   tagIds?: string[];
   q?: string;
   status?: "active" | "archived";
+  mastery?: Mastery;
+  from?: number;
+  to?: number;
   sort?: "recent" | "errors" | "recentAttempt";
   limit?: number;
   offset?: number;
@@ -157,6 +160,8 @@ export function listQuestions(db: Db, userId: string, filters: QuestionFilters =
   ];
   if (filters.subjectId) conditions.push(eq(questions.subjectId, filters.subjectId));
   if (filters.q) conditions.push(like(questions.stemPlain, `%${filters.q}%`));
+  if (filters.from) conditions.push(gte(questions.createdAt, filters.from));
+  if (filters.to) conditions.push(lte(questions.createdAt, filters.to));
 
   if (filters.tagIds && filters.tagIds.length > 0) {
     const tagged = db
@@ -177,6 +182,10 @@ export function listQuestions(db: Db, userId: string, filters: QuestionFilters =
     .all();
   let result = hydrate(db, userId, rows);
 
+  if (filters.mastery) {
+    result = result.filter((question) => question.mastery === filters.mastery);
+  }
+
   if (filters.sort === "errors") {
     result = result.sort((a, b) => b.wrongCount - a.wrongCount);
   } else if (filters.sort === "recentAttempt") {
@@ -192,10 +201,41 @@ export function getQuestion(db: Db, userId: string, id: string): Question {
   const row = db
     .select()
     .from(questions)
-    .where(and(eq(questions.id, id), eq(questions.userId, userId), eq(questions.status, "active")))
+    .where(
+      and(
+        eq(questions.id, id),
+        eq(questions.userId, userId),
+        inArray(questions.status, ["active", "archived"])
+      )
+    )
     .get();
   if (!row) throw new AppError(404, "QUESTION_NOT_FOUND", "题目不存在");
   return hydrate(db, userId, [row])[0];
+}
+
+export function setQuestionStatus(
+  db: Db,
+  userId: string,
+  id: string,
+  status: "active" | "archived"
+): Question {
+  const existing = db
+    .select()
+    .from(questions)
+    .where(
+      and(
+        eq(questions.id, id),
+        eq(questions.userId, userId),
+        inArray(questions.status, ["active", "archived"])
+      )
+    )
+    .get();
+  if (!existing) throw new AppError(404, "QUESTION_NOT_FOUND", "题目不存在");
+  db.update(questions)
+    .set({ status, updatedAt: Date.now() })
+    .where(and(eq(questions.id, id), eq(questions.userId, userId)))
+    .run();
+  return getQuestion(db, userId, id);
 }
 
 export function createQuestion(
@@ -303,4 +343,32 @@ export function addAsset(
     })
     .run();
   return db.select().from(questionAssets).where(eq(questionAssets.id, id)).get() as QuestionAsset;
+}
+
+export function deleteAsset(
+  db: Db,
+  userId: string,
+  questionId: string,
+  assetId: string
+): QuestionAsset {
+  const question = db
+    .select()
+    .from(questions)
+    .where(
+      and(
+        eq(questions.id, questionId),
+        eq(questions.userId, userId),
+        inArray(questions.status, ["active", "archived"])
+      )
+    )
+    .get();
+  if (!question) throw new AppError(404, "QUESTION_NOT_FOUND", "题目不存在");
+  const asset = db
+    .select()
+    .from(questionAssets)
+    .where(and(eq(questionAssets.id, assetId), eq(questionAssets.questionId, questionId)))
+    .get();
+  if (!asset) throw new AppError(404, "ASSET_NOT_FOUND", "配图不存在");
+  db.delete(questionAssets).where(eq(questionAssets.id, assetId)).run();
+  return asset as QuestionAsset;
 }

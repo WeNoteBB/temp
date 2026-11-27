@@ -95,6 +95,7 @@ export interface Stats {
   totalQuestions: number;
   totalAttempts: number;
   correctRate: number;
+  streakDays: number;
   bySubject: Array<{
     subjectId: number;
     name: string;

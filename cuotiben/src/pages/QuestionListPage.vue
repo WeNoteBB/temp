@@ -15,6 +15,9 @@ const subjectId = ref<number | null>(null);
 const keyword = ref("");
 const selectedTagIds = ref<string[]>([]);
 const sort = ref<"recent" | "errors" | "recentAttempt">("recent");
+const mastery = ref<"" | "new" | "learning" | "mastered">("");
+const range = ref<"all" | "7" | "30">("all");
+const viewStatus = ref<"active" | "archived">("active");
 
 const subjectMap = computed(() => new Map(subjects.value.map((s) => [s.id, s.name])));
 
@@ -26,6 +29,12 @@ async function loadQuestions() {
     if (subjectId.value) params.set("subjectId", String(subjectId.value));
     if (keyword.value.trim()) params.set("q", keyword.value.trim());
     if (selectedTagIds.value.length) params.set("tagIds", selectedTagIds.value.join(","));
+    if (mastery.value) params.set("mastery", mastery.value);
+    if (viewStatus.value === "archived") params.set("status", "archived");
+    if (range.value !== "all") {
+      const days = range.value === "7" ? 7 : 30;
+      params.set("from", String(Date.now() - days * 24 * 3600 * 1000));
+    }
     params.set("sort", sort.value);
     questions.value = await api.get<Question[]>(`/questions?${params.toString()}`);
   } catch (e) {
@@ -57,6 +66,9 @@ function resetFilters() {
   keyword.value = "";
   selectedTagIds.value = [];
   sort.value = "recent";
+  mastery.value = "";
+  range.value = "all";
+  viewStatus.value = "active";
   loadQuestions();
 }
 
@@ -104,6 +116,23 @@ onMounted(loadBase);
 
     <div class="filter-panel">
       <div class="filter-group">
+        <span class="filter-label">状态</span>
+        <button
+          class="tag-option"
+          :class="{ active: viewStatus === 'active' }"
+          type="button"
+          @click="viewStatus = 'active'; loadQuestions()"
+        >
+          在学
+        </button>
+        <button
+          class="tag-option"
+          :class="{ active: viewStatus === 'archived' }"
+          type="button"
+          @click="viewStatus = 'archived'; loadQuestions()"
+        >
+          归档
+        </button>
         <span class="filter-label">排序</span>
         <button class="tag-option" :class="{ active: sort === 'recent' }" type="button" @click="sort = 'recent'; loadQuestions()">
           最近添加
@@ -116,13 +145,28 @@ onMounted(loadBase);
         </button>
         <button class="btn ghost small" type="button" @click="resetFilters">重置</button>
       </div>
+      <div class="filter-group">
+        <span class="filter-label">掌握</span>
+        <select v-model="mastery" class="btn small" @change="loadQuestions">
+          <option value="">全部</option>
+          <option value="new">未订正</option>
+          <option value="learning">待巩固</option>
+          <option value="mastered">已掌握</option>
+        </select>
+        <span class="filter-label">时间</span>
+        <select v-model="range" class="btn small" @change="loadQuestions">
+          <option value="all">全部</option>
+          <option value="7">最近 7 天</option>
+          <option value="30">最近 30 天</option>
+        </select>
+      </div>
       <TagPicker :tags="tags" :model-value="selectedTagIds" @update:model-value="onTagsChange" />
     </div>
 
     <p v-if="error" class="error">{{ error }}</p>
     <div v-if="loading" class="empty">加载中…</div>
     <div v-else-if="questions.length === 0" class="empty">
-      还没有错题。点右下角或「手动新增」开始。
+      {{ viewStatus === "archived" ? "还没有归档错题。" : "还没有错题。点右下角或「手动新增」开始。" }}
     </div>
     <div v-else class="question-grid">
       <router-link v-for="q in questions" :key="q.id" :to="`/questions/${q.id}`">

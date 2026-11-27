@@ -4,9 +4,19 @@ import { eq } from "drizzle-orm";
 import { loginSchema } from "../../shared/schemas";
 import { invites, users } from "../db/schema";
 import { COOKIE, createSession, destroySession, requireAuth, setSessionCookie } from "../auth/session";
+import { rateLimitPreHandler } from "../auth/rate-limit";
 
 export async function authRoutes(app: FastifyInstance) {
-  app.post("/api/auth/login", async (req, reply) => {
+  app.post(
+    "/api/auth/login",
+    {
+      preHandler: rateLimitPreHandler({
+        limit: 10,
+        windowMs: 60_000,
+        key: (req) => `login:${req.ip}`
+      })
+    },
+    async (req, reply) => {
     const parsed = loginSchema.safeParse(req.body);
     if (!parsed.success) {
       return reply

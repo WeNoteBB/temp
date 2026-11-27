@@ -9,6 +9,11 @@ test("登录 → 手动建题 → 手写订正 → 统计", async ({ page }) => 
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page).toHaveURL(/\/questions\/.+/);
 
+  await page.getByRole("button", { name: "编辑" }).click();
+  await page.locator(".edit-form textarea").fill("E2E 编辑后的题干");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(page.getByText("E2E 编辑后的题干")).toBeVisible();
+
   const canvas = page.locator("canvas");
   const box = await canvas.boundingBox();
   if (!box) throw new Error("canvas not found");

@@ -13,6 +13,7 @@ import { attemptRoutes } from "./routes/attempts";
 import { statsRoutes } from "./routes/stats";
 import { uploadRoutes } from "./routes/uploads";
 import { captureRoutes } from "./routes/captures";
+import { accountRoutes } from "./routes/account";
 import { AppError } from "./errors";
 
 export interface AppDeps {
@@ -56,6 +57,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(statsRoutes);
   await app.register(captureRoutes);
   await app.register(uploadRoutes);
+  await app.register(accountRoutes);
 
   app.get("/healthz", async () => ({ ok: true, data: { status: "ok" } }));
   return app;

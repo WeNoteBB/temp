@@ -27,6 +27,12 @@ function formatDate(ts: number) {
         {{ MASTERY[props.question.mastery] }}
       </span>
     </div>
+    <img
+      v-if="props.question.thumbKey"
+      class="question-thumb"
+      :src="`/files/${props.question.thumbKey}`"
+      alt="题目缩略图"
+    />
     <div class="question-stem">{{ props.question.stemPlain || props.question.stemMd }}</div>
     <div v-if="props.question.tags.length" class="tag-row">
       <span v-for="tag in props.question.tags" :key="tag.id" class="tag">{{ tag.name }}</span>

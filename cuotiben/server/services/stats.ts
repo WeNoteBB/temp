@@ -104,10 +104,22 @@ export function getStats(db: Db, userId: string, subjectId?: number): Stats {
     attempts: attemptTrend.get(date) ?? 0
   }));
 
+  const attemptDays = new Set(attemptRows.map((a) => dayKey(a.createdAt)));
+  let streakDays = 0;
+  const cursor = new Date();
+  if (!attemptDays.has(dayKey(cursor.getTime()))) {
+    cursor.setDate(cursor.getDate() - 1);
+  }
+  while (attemptDays.has(dayKey(cursor.getTime()))) {
+    streakDays += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
   return {
     totalQuestions: questionRows.length,
     totalAttempts,
     correctRate: totalAttempts === 0 ? 0 : correct / totalAttempts,
+    streakDays,
     bySubject,
     byTag,
     trend

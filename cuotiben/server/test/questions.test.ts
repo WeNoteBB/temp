@@ -128,4 +128,85 @@ describe("questions", () => {
     expect(detailB.statusCode).toBe(404);
     await cleanup();
   });
+
+  it("归档 / 恢复，并支持掌握状态与时间筛选", async () => {
+    const { app, cleanup } = await createTestApp();
+    const cookie = await login(app);
+    const mastered = await createQuestion(app, cookie, { stemMd: "已掌握题" });
+    const fresh = await createQuestion(app, cookie, { stemMd: "未订正题" });
+    const masteredId = mastered.json().data.id;
+
+    for (let i = 0; i < 2; i++) {
+      await app.inject({
+        method: "POST",
+        url: "/api/attempts",
+        cookies: { cb_session: cookie },
+        payload: {
+          targetType: "question",
+          targetId: masteredId,
+          result: "correct",
+          idempotencyKey: `mastered-key-000${i}`
+        }
+      });
+    }
+
+    const archived = await app.inject({
+      method: "POST",
+      url: `/api/questions/${fresh.json().data.id}/archive`,
+      cookies: { cb_session: cookie }
+    });
+    expect(archived.json().data.status).toBe("archived");
+
+    const activeList = await app.inject({
+      method: "GET",
+      url: "/api/questions",
+      cookies: { cb_session: cookie }
+    });
+    expect(activeList.json().data).toHaveLength(1);
+
+    const archivedList = await app.inject({
+      method: "GET",
+      url: "/api/questions?status=archived",
+      cookies: { cb_session: cookie }
+    });
+    expect(archivedList.json().data).toHaveLength(1);
+    expect(archivedList.json().data[0].stemPlain).toBe("未订正题");
+
+    const archivedDetail = await app.inject({
+      method: "GET",
+      url: `/api/questions/${fresh.json().data.id}`,
+      cookies: { cb_session: cookie }
+    });
+    expect(archivedDetail.statusCode).toBe(200);
+
+    const restored = await app.inject({
+      method: "POST",
+      url: `/api/questions/${fresh.json().data.id}/restore`,
+      cookies: { cb_session: cookie }
+    });
+    expect(restored.json().data.status).toBe("active");
+
+    const byMastery = await app.inject({
+      method: "GET",
+      url: "/api/questions?mastery=mastered",
+      cookies: { cb_session: cookie }
+    });
+    expect(byMastery.json().data).toHaveLength(1);
+    expect(byMastery.json().data[0].id).toBe(masteredId);
+
+    const byNew = await app.inject({
+      method: "GET",
+      url: "/api/questions?mastery=new",
+      cookies: { cb_session: cookie }
+    });
+    expect(byNew.json().data).toHaveLength(1);
+
+    const future = await app.inject({
+      method: "GET",
+      url: `/api/questions?from=${Date.now() + 60_000}`,
+      cookies: { cb_session: cookie }
+    });
+    expect(future.json().data).toHaveLength(0);
+    await cleanup();
+  });
 });

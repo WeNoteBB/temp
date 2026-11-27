@@ -1,3 +1,5 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createTestApp, login } from "./helpers";
 import { subjects } from "../db/schema";
@@ -48,6 +50,7 @@ describe("stats", () => {
     expect(stats.bySubject[0].name).toBe("数学");
     expect(stats.byTag[0].name).toBe("分数");
     expect(stats.trend).toHaveLength(30);
+    expect(stats.streakDays).toBe(1);
     await cleanup();
   });
 
@@ -71,6 +74,28 @@ describe("stats", () => {
       cookies: { cb_session: cookie }
     });
     expect(res.json().data.totalQuestions).toBe(1);
+    await cleanup();
+  });
+
+  it("统计个人存储用量", async () => {
+    const { app, cleanup } = await createTestApp();
+    const cookie = await login(app);
+    const me = await app.inject({
+      method: "GET",
+      url: "/api/me",
+      cookies: { cb_session: cookie }
+    });
+    const userId = me.json().data.id as string;
+    const dir = join(app.config.uploadDir, "u", userId, "capture");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "a.png"), Buffer.from("abc"));
+
+    const res = await app.inject({
+      method: "GET",
+      url: "/api/stats/storage",
+      cookies: { cb_session: cookie }
+    });
+    expect(res.json().data).toEqual({ files: 1, bytes: 3 });
     await cleanup();
   });
 });

@@ -11,7 +11,8 @@ const props = defineProps<{
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const hw = useHandwriting(canvasRef);
-const { tool, color, size, allowFinger, canUndo, canRedo, strokes } = hw;
+const { tool, color, size, allowFinger, background, canUndo, canRedo, strokes } = hw;
+const fullscreen = ref(false);
 
 let timer: number | undefined;
 
@@ -60,10 +61,30 @@ defineExpose({
       <button class="btn" :class="{ active: allowFinger }" type="button" @click="allowFinger = !allowFinger">
         手指绘制
       </button>
+      <button class="btn" :class="{ active: background === 'blank' }" type="button" @click="background = 'blank'">
+        空白
+      </button>
+      <button class="btn" :class="{ active: background === 'lined' }" type="button" @click="background = 'lined'">
+        横线
+      </button>
+      <button class="btn" :class="{ active: background === 'grid' }" type="button" @click="background = 'grid'">
+        方格
+      </button>
+      <button class="btn" type="button" @click="fullscreen = !fullscreen">
+        {{ fullscreen ? "退出全屏" : "全屏" }}
+      </button>
       <input v-model="color" type="color" aria-label="笔迹颜色" />
       <input v-model.number="size" type="range" min="1" max="8" step="1" aria-label="笔迹粗细" />
     </div>
-    <div class="canvas-wrap">
+    <div class="canvas-wrap" :class="{ fullscreen }">
+      <button
+        v-if="fullscreen"
+        class="btn small fullscreen-exit"
+        type="button"
+        @click="fullscreen = false"
+      >
+        退出全屏
+      </button>
       <canvas
         ref="canvasRef"
         class="handwriting-canvas"

@@ -4,6 +4,7 @@ export default defineConfig({
   testDir: "./e2e",
   timeout: 60_000,
   fullyParallel: false,
+  globalSetup: "./e2e/global-setup.ts",
   use: {
     baseURL: "http://localhost:5173",
     trace: "on-first-retry"
@@ -11,7 +12,12 @@ export default defineConfig({
   webServer: {
     command: "npm run dev",
     url: "http://localhost:5173",
-    reuseExistingServer: true,
-    timeout: 120_000
+    reuseExistingServer: false,
+    timeout: 120_000,
+    env: {
+      OCR_PROVIDER: "mock",
+      DATABASE_PATH: "./data/e2e.db",
+      UPLOAD_DIR: "./data/e2e-uploads"
+    }
   }
 });

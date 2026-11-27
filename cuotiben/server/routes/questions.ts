@@ -8,9 +8,11 @@ import { requireAuth } from "../auth/session";
 import {
   addAsset,
   createQuestion,
+  deleteAsset,
   deleteQuestion,
   getQuestion,
   listQuestions,
+  setQuestionStatus,
   updateQuestion,
   type QuestionFilters
 } from "../services/questions";
@@ -23,6 +25,12 @@ export async function questionRoutes(app: FastifyInstance) {
       tagIds: q.tagIds ? q.tagIds.split(",").filter(Boolean) : undefined,
       q: q.q || undefined,
       status: q.status === "archived" ? "archived" : "active",
+      mastery:
+        q.mastery === "new" || q.mastery === "learning" || q.mastery === "mastered"
+          ? q.mastery
+          : undefined,
+      from: q.from ? Number(q.from) : undefined,
+      to: q.to ? Number(q.to) : undefined,
       sort:
         q.sort === "errors" || q.sort === "recentAttempt"
           ? q.sort
@@ -65,6 +73,16 @@ export async function questionRoutes(app: FastifyInstance) {
     return { ok: true, data: { ok: true } };
   });
 
+  app.post("/api/questions/:id/archive", { preHandler: requireAuth }, async (req) => {
+    const { id } = req.params as { id: string };
+    return { ok: true, data: setQuestionStatus(app.db, req.user.id, id, "archived") };
+  });
+
+  app.post("/api/questions/:id/restore", { preHandler: requireAuth }, async (req) => {
+    const { id } = req.params as { id: string };
+    return { ok: true, data: setQuestionStatus(app.db, req.user.id, id, "active") };
+  });
+
   app.post("/api/questions/:id/assets", { preHandler: requireAuth }, async (req, reply) => {
     const parsed = assetCreateSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -75,4 +93,15 @@ export async function questionRoutes(app: FastifyInstance) {
     const { id } = req.params as { id: string };
     return { ok: true, data: addAsset(app.db, req.user.id, id, parsed.data) };
   });
+
+  app.delete(
+    "/api/questions/:id/assets/:assetId",
+    { preHandler: requireAuth },
+    async (req) => {
+      const { id, assetId } = req.params as { id: string; assetId: string };
+      const asset = deleteAsset(app.db, req.user.id, id, assetId);
+      await app.storage.deleteObject(asset.ossKey);
+      return { ok: true, data: { ok: true } };
+    }
+  );
 }
