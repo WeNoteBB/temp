@@ -1,6 +1,6 @@
 import OpenAI from "openai";
 import { variantDraftListSchema } from "../../shared/schemas";
-import type { AiInput, AiProvider, VariantGeneration } from "./ai";
+import type { AiInput, AiProvider, TutorInput, TutorResult, VariantGeneration } from "./ai";
 
 function buildPrompt(input: AiInput) {
   const tags = input.question.tags.map((tag) => tag.name).join("、") || "无";
@@ -67,6 +67,37 @@ export class QwenAiProvider implements AiProvider {
     const usage = completion.usage;
     return {
       variants: parsed.data.variants,
+      usage: usage
+        ? {
+            model: this.options.model,
+            inputTokens: usage.prompt_tokens ?? 0,
+            outputTokens: usage.completion_tokens ?? 0
+          }
+        : undefined
+    };
+  }
+
+  async tutor(input: TutorInput): Promise<TutorResult> {
+    const completion = await this.client.chat.completions.create({
+      model: this.options.model,
+      messages: [
+        {
+          role: "system",
+          content: `你是耐心、严谨的${input.subjectName}老师。学生正在订正错题，请优先用提问和提示引导，不要一上来直接给最终答案。数学公式用 $...$ LaTeX。原题：${input.question.stemMd}`
+        },
+        ...input.history.map((item) => ({ role: item.role, content: item.content })),
+        { role: "user", content: input.message }
+      ],
+      temperature: 0.6,
+      max_tokens: 2048
+    });
+    const text = completion.choices[0]?.message?.content;
+    if (typeof text !== "string" || !text.trim()) {
+      throw new Error("Qwen 讲题返回为空");
+    }
+    const usage = completion.usage;
+    return {
+      text,
       usage: usage
         ? {
             model: this.options.model,

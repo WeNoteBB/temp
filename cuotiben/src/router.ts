@@ -17,6 +17,11 @@ export const router = createRouter({
       component: () => import("@/pages/QuestionNewPage.vue")
     },
     {
+      path: "/captures",
+      name: "captures",
+      component: () => import("@/pages/CaptureListPage.vue")
+    },
+    {
       path: "/captures/new",
       name: "capture-new",
       component: () => import("@/pages/CaptureNewPage.vue")
@@ -32,6 +37,7 @@ export const router = createRouter({
       component: () => import("@/pages/QuestionDetailPage.vue")
     },
     { path: "/stats", name: "stats", component: () => import("@/pages/StatsPage.vue") },
+    { path: "/review", name: "review", component: () => import("@/pages/ReviewPage.vue") },
     {
       path: "/practice/:id",
       name: "practice",

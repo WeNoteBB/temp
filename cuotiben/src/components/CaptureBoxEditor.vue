@@ -8,12 +8,15 @@ const props = defineProps<{
   imageUrl: string;
   questions: CaptureQuestion[];
   selectedId: string | null;
+  figureOwnerId: string | null;
 }>();
 
 const emit = defineEmits<{
   "update:questions": [questions: CaptureQuestion[]];
   "update:selectedId": [id: string | null];
   create: [bbox: BBox];
+  "create-figure": [questionId: string, bbox: BBox];
+  "remove-figure": [questionId: string, index: number];
   remove: [id: string];
 }>();
 
@@ -22,6 +25,10 @@ const drawing = ref(false);
 const draft = ref<BBox | null>(null);
 const corners: Corner[] = ["nw", "ne", "sw", "se"];
 const atMax = computed(() => props.questions.length >= MAX_CAPTURE_QUESTIONS);
+const selectedFigures = computed(
+  () => props.questions.find((question) => question.clientId === props.selectedId)?.figures ?? []
+);
+const figureTargetId = computed(() => props.figureOwnerId ?? props.selectedId);
 
 let mode: "move" | "resize" | "draw" | null = null;
 let activeId = "";
@@ -31,6 +38,7 @@ let startY = 0;
 let startBox: BBox = [0, 0, MIN_BOX_SIZE, MIN_BOX_SIZE];
 let pointerId = -1;
 let moved = false;
+let drawingFigureId: string | null = null;
 
 function pointOf(event: PointerEvent) {
   const rect = layer.value!.getBoundingClientRect();
@@ -94,10 +102,13 @@ function onHandlePointerDown(event: PointerEvent, question: CaptureQuestion, cor
 
 function onLayerPointerDown(event: PointerEvent) {
   if (event.target !== layer.value) return;
-  emit("update:selectedId", null);
-  if (!drawing.value || atMax.value) return;
+  emit("update:selectedId", props.figureOwnerId ?? null);
+  const canDraw = drawing.value || Boolean(props.figureOwnerId);
+  if (!canDraw) return;
+  if (!props.figureOwnerId && atMax.value) return;
   const point = pointOf(event);
   mode = "draw";
+  drawingFigureId = props.figureOwnerId;
   startX = point.x;
   startY = point.y;
   draft.value = clampBbox([point.x, point.y, MIN_BOX_SIZE, MIN_BOX_SIZE]);
@@ -122,8 +133,11 @@ function onMove(event: PointerEvent) {
 function onUp(event: PointerEvent) {
   if (event.pointerId !== pointerId) return;
   if (mode === "draw" && draft.value && moved) {
-    emit("create", clampBbox(draft.value));
+    const box = clampBbox(draft.value);
+    if (drawingFigureId) emit("create-figure", drawingFigureId, box);
+    else emit("create", box);
   }
+  drawingFigureId = null;
   endPointer();
 }
 
@@ -221,7 +235,7 @@ onBeforeUnmount(() => {
       <div
         ref="layer"
         class="box-layer"
-        :class="{ drawing }"
+        :class="{ drawing: drawing || figureOwnerId, 'figure-drawing': figureOwnerId }"
         @pointerdown="onLayerPointerDown"
       >
         <div
@@ -248,7 +262,28 @@ onBeforeUnmount(() => {
             @pointerdown="onHandlePointerDown($event, question, corner)"
           />
         </div>
-        <div v-if="draft" class="capture-box drafting" :style="toPercentStyle(draft)" />
+        <div
+          v-for="(figure, index) in selectedFigures"
+          :key="`figure-${index}`"
+          class="figure-box"
+          :style="toPercentStyle(figure.bbox)"
+        >
+          <button
+            class="figure-remove"
+            type="button"
+            aria-label="删除配图"
+            @pointerdown.stop
+            @click.stop="figureTargetId && emit('remove-figure', figureTargetId, index)"
+          >
+            ×
+          </button>
+        </div>
+        <div
+          v-if="draft"
+          class="capture-box drafting"
+          :class="{ 'figure-box': figureOwnerId }"
+          :style="toPercentStyle(draft)"
+        />
       </div>
     </div>
   </div>

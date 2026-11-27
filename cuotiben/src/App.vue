@@ -21,6 +21,7 @@ async function logout() {
       <router-link class="brand" to="/">错题本</router-link>
       <nav class="main-nav">
         <router-link to="/">错题</router-link>
+        <router-link to="/review">复习</router-link>
         <router-link to="/stats">统计</router-link>
         <router-link to="/settings">设置</router-link>
       </nav>

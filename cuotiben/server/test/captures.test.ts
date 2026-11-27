@@ -93,6 +93,57 @@ async function createCapture(
 }
 
 describe("captures", () => {
+  it("拍题列表按用户隔离", async () => {
+    const { app, storage, cleanup } = await makeApp();
+    const owner = await loginAs(app, "13800138000");
+    const other = await loginAs(app, "13800138001");
+    const id = await createCapture(app, owner.cookie, await putPage(storage, owner.userId));
+
+    const ownerList = await app.inject({
+      method: "GET",
+      url: "/api/captures",
+      cookies: { cb_session: owner.cookie }
+    });
+    expect(ownerList.json().data).toHaveLength(1);
+    expect(ownerList.json().data[0].id).toBe(id);
+
+    const otherList = await app.inject({
+      method: "GET",
+      url: "/api/captures",
+      cookies: { cb_session: other.cookie }
+    });
+    expect(otherList.json().data).toHaveLength(0);
+    cleanup();
+  });
+
+  it("同一 clientKey 重复创建只生成一条记录", async () => {
+    const { app, db, storage, cleanup } = await makeApp();
+    const { cookie, userId } = await loginAs(app);
+    const pageKey = await putPage(storage, userId);
+    const payload = { pageKey, subjectId: 2, clientKey: "client-key-0001" };
+    const first = await app.inject({
+      method: "POST",
+      url: "/api/captures",
+      cookies: { cb_session: cookie },
+      payload
+    });
+    const second = await app.inject({
+      method: "POST",
+      url: "/api/captures",
+      cookies: { cb_session: cookie },
+      payload
+    });
+    expect(first.json().data.id).toBe(second.json().data.id);
+    const count = db
+      .select()
+      .from(jobs)
+      .where(eq(jobs.type, "capture_process"))
+      .all()
+      .filter((job) => (job.payloadJson as { captureId?: string }).captureId === first.json().data.id);
+    expect(count).toHaveLength(1);
+    cleanup();
+  });
+
   it("创建即入队，任务带 userId，worker 拒绝不匹配的用户", async () => {
     const { app, db, storage, ocr, cleanup } = await makeApp();
     const { cookie, userId } = await loginAs(app);

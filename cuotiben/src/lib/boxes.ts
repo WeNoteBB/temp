@@ -49,3 +49,13 @@ export function toPercentStyle(box: BBox) {
     height: `${h * 100}%`
   };
 }
+
+export function unionBox(a: BBox, b: BBox): BBox {
+  const [ax, ay, aw, ah] = clampBbox(a);
+  const [bx, by, bw, bh] = clampBbox(b);
+  const left = Math.min(ax, bx);
+  const top = Math.min(ay, by);
+  const right = Math.max(ax + aw, bx + bw);
+  const bottom = Math.max(ay + ah, by + bh);
+  return clampBbox([left, top, right - left, bottom - top]).map(round) as BBox;
+}

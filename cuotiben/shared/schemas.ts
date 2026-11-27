@@ -64,6 +64,19 @@ export const variantUpdateSchema = z.object({
   knowledgePoints: z.array(z.string().min(1).max(40)).max(10).optional()
 });
 
+export const tutorSchema = z.object({
+  message: z.string().min(1).max(2000),
+  history: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().min(1).max(4000)
+      })
+    )
+    .max(20)
+    .default([])
+});
+
 export const attemptCreateSchema = z.object({
   targetType: z.enum(["question", "variant"]),
   targetId: z.string().uuid(),
@@ -125,7 +138,8 @@ export const captureQuestionSchema = z.object({
 
 export const captureCreateSchema = z.object({
   pageKey: z.string().min(1).max(500),
-  subjectId: z.number().int().positive()
+  subjectId: z.number().int().positive(),
+  clientKey: z.string().min(8).max(80).optional()
 });
 
 export const captureBoxesSchema = z.object({

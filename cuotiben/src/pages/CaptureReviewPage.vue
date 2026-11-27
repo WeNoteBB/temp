@@ -5,6 +5,7 @@ import { api, ApiError } from "@/api";
 import CaptureBoxEditor from "@/components/CaptureBoxEditor.vue";
 import TagPicker from "@/components/TagPicker.vue";
 import { newId } from "@/lib/id";
+import { unionBox } from "@/lib/boxes";
 import { MAX_CAPTURE_QUESTIONS } from "@shared/geometry";
 import type { BBox, Capture, CaptureQuestion, Subject, Tag } from "@shared/types";
 
@@ -19,6 +20,7 @@ const tags = ref<Tag[]>([]);
 const subjectId = ref<number | null>(null);
 const tagIds = ref<string[]>([]);
 const selectedId = ref<string | null>(null);
+const figureOwnerId = ref<string | null>(null);
 const loading = ref(true);
 const saving = ref(false);
 const confirming = ref(false);
@@ -145,6 +147,48 @@ function onQuestions(next: CaptureQuestion[]) {
   scheduleSave();
 }
 
+function onSelectedId(id: string | null) {
+  selectedId.value = id;
+  if (figureOwnerId.value && figureOwnerId.value !== id) figureOwnerId.value = null;
+}
+
+function toggleFigureOwner(questionId: string) {
+  selectedId.value = questionId;
+  figureOwnerId.value = figureOwnerId.value === questionId ? null : questionId;
+}
+
+function onCreateFigure(questionId: string, bbox: BBox) {
+  questions.value = questions.value.map((question) =>
+    question.clientId === questionId
+      ? {
+          ...question,
+          figures: [...(question.figures ?? []), { bbox, kind: "figure" as const }]
+        }
+      : question
+  );
+  figureOwnerId.value = null;
+  scheduleSave();
+}
+
+function onRemoveFigure(questionId: string, index: number) {
+  questions.value = questions.value.map((question) =>
+    question.clientId === questionId
+      ? {
+          ...question,
+          figures: (question.figures ?? []).filter((_, itemIndex) => itemIndex !== index)
+        }
+      : question
+  );
+  scheduleSave();
+}
+
+function clearFigures(questionId: string) {
+  questions.value = questions.value.map((question) =>
+    question.clientId === questionId ? { ...question, figures: [] } : question
+  );
+  scheduleSave();
+}
+
 function onCreate(bbox: BBox) {
   if (atMax.value) {
     error.value = `一页最多 ${MAX_CAPTURE_QUESTIONS} 道题`;
@@ -164,6 +208,57 @@ function onCreate(bbox: BBox) {
 function removeQuestion(clientId: string) {
   questions.value = questions.value.filter((question) => question.clientId !== clientId);
   if (selectedId.value === clientId) selectedId.value = null;
+  scheduleSave();
+}
+
+function mergeWithPrevious(index: number) {
+  const previous = questions.value[index - 1];
+  const current = questions.value[index];
+  if (!previous || !current) return;
+  const merged: CaptureQuestion = {
+    ...previous,
+    bbox: unionBox(previous.bbox, current.bbox),
+    stemMd: [previous.stemMd, current.stemMd].filter(Boolean).join("\n\n"),
+    confidence: Math.min(previous.confidence, current.confidence),
+    options: [...(previous.options ?? []), ...(current.options ?? [])],
+    subquestions: [...(previous.subquestions ?? []), ...(current.subquestions ?? [])],
+    figures: [...(previous.figures ?? []), ...(current.figures ?? [])]
+  };
+  questions.value = questions.value
+    .filter((_, itemIndex) => itemIndex !== index)
+    .map((question, itemIndex) => (itemIndex === index - 1 ? merged : question));
+  selectedId.value = merged.clientId;
+  scheduleSave();
+}
+
+function splitQuestion(index: number) {
+  const current = questions.value[index];
+  if (!current || atMax.value) return;
+  const [x, y, w, h] = current.bbox;
+  const half = h / 2;
+  const top: CaptureQuestion = {
+    ...current,
+    clientId: newId(),
+    bbox: [x, y, w, half],
+    confidence: current.confidence
+  };
+  const bottom: CaptureQuestion = {
+    ...current,
+    clientId: newId(),
+    bbox: [x, y + half, w, half],
+    stemMd: "",
+    options: [],
+    subquestions: [],
+    figures: [],
+    confidence: 1
+  };
+  questions.value = [
+    ...questions.value.slice(0, index),
+    top,
+    bottom,
+    ...questions.value.slice(index + 1)
+  ];
+  selectedId.value = bottom.clientId;
   scheduleSave();
 }
 
@@ -319,9 +414,12 @@ onBeforeUnmount(() => {
             :image-url="`/files/${capture.pageKey}`"
             :questions="questions"
             :selected-id="selectedId"
+            :figure-owner-id="figureOwnerId"
             @update:questions="onQuestions"
-            @update:selected-id="selectedId = $event"
+            @update:selected-id="onSelectedId"
             @create="onCreate"
+            @create-figure="onCreateFigure"
+            @remove-figure="onRemoveFigure"
             @remove="removeQuestion"
           />
 
@@ -346,6 +444,38 @@ onBeforeUnmount(() => {
                 <strong>第 {{ index + 1 }} 题</strong>
                 <span v-if="question.confidence < 0.6" class="badge warn">低置信</span>
                 <span class="spacer" />
+                <button
+                  class="btn ghost small"
+                  :class="{ active: figureOwnerId === question.clientId }"
+                  type="button"
+                  @click.stop="toggleFigureOwner(question.clientId)"
+                >
+                  {{ figureOwnerId === question.clientId ? "画配图中…" : "补画配图" }}
+                </button>
+                <button
+                  v-if="question.figures?.length"
+                  class="btn ghost small"
+                  type="button"
+                  @click.stop="clearFigures(question.clientId)"
+                >
+                  清空配图
+                </button>
+                <button
+                  v-if="index > 0"
+                  class="btn ghost small"
+                  type="button"
+                  @click.stop="mergeWithPrevious(index)"
+                >
+                  并入上一题
+                </button>
+                <button
+                  class="btn ghost small"
+                  type="button"
+                  :disabled="atMax"
+                  @click.stop="splitQuestion(index)"
+                >
+                  拆分
+                </button>
                 <button
                   class="btn ghost small"
                   type="button"

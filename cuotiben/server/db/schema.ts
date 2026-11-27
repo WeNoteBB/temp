@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, primaryKey, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, primaryKey, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 import type { BBox } from "../../shared/types";
 
 const now = () => Date.now();
@@ -156,6 +156,7 @@ export const captures = sqliteTable(
     status: text("status", { enum: ["uploaded", "processing", "review", "confirmed", "failed"] })
       .notNull()
       .default("uploaded"),
+    clientKey: text("client_key"),
     provider: text("provider"),
     resultJson: text("result_json", { mode: "json" }),
     rawJsonKey: text("raw_json_key"),
@@ -163,7 +164,10 @@ export const captures = sqliteTable(
     createdAt: integer("created_at").notNull().$defaultFn(now),
     updatedAt: integer("updated_at").notNull().$defaultFn(now)
   },
-  (t) => [index("captures_user_idx").on(t.userId, t.createdAt)]
+  (t) => [
+    index("captures_user_idx").on(t.userId, t.createdAt),
+    uniqueIndex("captures_user_client_idx").on(t.userId, t.clientKey)
+  ]
 );
 
 export const jobs = sqliteTable(

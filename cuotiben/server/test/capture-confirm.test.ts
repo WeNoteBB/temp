@@ -182,8 +182,7 @@ describe("capture confirm", () => {
   });
 
   it("确认后同步 capture 的科目与最终题干，并拒绝再改框", async () => {
-    const { app, cookie, captureId, cleanup } = await makeReviewCapture();
-    const finalQuestions = [{ ...questions[0], stemMd: "  最终题干  " }];
+    const { app, cookie, captureId, cleanup } = await makeReviewCapture();    const finalQuestions = [{ ...questions[0], stemMd: "  最终题干  " }];
     const res = await app.inject({
       method: "POST",
       url: `/api/captures/${captureId}/confirm`,
@@ -211,6 +210,55 @@ describe("capture confirm", () => {
     expect(patch.statusCode).toBe(409);
     expect(patch.json().error.code).toBe("CAPTURE_STATE");
 
+    cleanup();
+  });
+
+  it("配图框会裁成独立资产", async () => {
+    const { app, storage, cookie, captureId, cleanup } = await makeReviewCapture();
+    const payload = {
+      subjectId: 2,
+      tagIds: [],
+      questions: [
+        {
+          clientId: "with-figure",
+          bbox: [0.1, 0.1, 0.5, 0.2] as [number, number, number, number],
+          stemMd: "带配图的题",
+          confidence: 0.9,
+          figures: [
+            {
+              bbox: [0.1, 0.4, 0.3, 0.2] as [number, number, number, number],
+              kind: "figure" as const
+            }
+          ]
+        }
+      ]
+    };
+    const res = await app.inject({
+      method: "POST",
+      url: `/api/captures/${captureId}/confirm`,
+      cookies: { cb_session: cookie },
+      payload
+    });
+    expect(res.statusCode).toBe(200);
+    const list = await app.inject({
+      method: "GET",
+      url: "/api/questions?subjectId=2",
+      cookies: { cb_session: cookie }
+    });
+    const item = list.json().data[0];
+    const detail = await app.inject({
+      method: "GET",
+      url: `/api/questions/${item.id}`,
+      cookies: { cb_session: cookie }
+    });
+    const assets = detail.json().data.assets;
+    expect(assets).toHaveLength(2);
+    const figure = assets.find((asset: { kind: string }) => asset.kind === "figure");
+    expect(figure).toBeTruthy();
+    expect(figure.width).toBe(180);
+    expect(figure.height).toBe(160);
+    const data = await storage.getObject(figure.ossKey);
+    expect((await sharp(data).metadata()).format).toBe("webp");
     cleanup();
   });
 

@@ -2,7 +2,7 @@ import { computed, onBeforeUnmount, onMounted, ref, type Ref } from "vue";
 import { getStroke } from "perfect-freehand";
 import { pushStroke, redo as redoState, undo as undoState, type Point, type Stroke } from "@/lib/strokes";
 
-export type Tool = "pen" | "eraser";
+export type Tool = "pen" | "eraser" | "pan";
 export type Background = "blank" | "lined" | "grid";
 
 export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
@@ -11,12 +11,21 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
   const tool = ref<Tool>("pen");
   const color = ref("#1d2433");
   const size = ref(3);
+  const eraserSize = ref(16);
   const allowFinger = ref(false);
   const background = ref<Background>("blank");
   const drawing = ref(false);
+  const scale = ref(1);
+  const panX = ref(0);
+  const panY = ref(0);
 
   let current: Stroke | null = null;
   let resizeObserver: ResizeObserver | null = null;
+  let panning = false;
+  let panStartX = 0;
+  let panStartY = 0;
+  let panOriginX = 0;
+  let panOriginY = 0;
 
   const canUndo = computed(() => strokes.value.length > 0);
   const canRedo = computed(() => redoStack.value.length > 0);
@@ -67,25 +76,28 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
   }
 
   function drawBackground(c: CanvasRenderingContext2D, width: number, height: number) {
+    if (background.value === "blank") return;
+    const left = -panX.value / scale.value;
+    const top = -panY.value / scale.value;
+    const right = left + width / scale.value;
+    const bottom = top + height / scale.value;
+    const startX = Math.floor(left / 36) * 36;
+    const startY = Math.floor(top / 36) * 36;
     c.save();
-    c.fillStyle = "#ffffff";
-    c.fillRect(0, 0, width, height);
-    if (background.value !== "blank") {
-      c.strokeStyle = "#e5e7eb";
-      c.lineWidth = 1;
-      for (let y = 36; y < height; y += 36) {
+    c.strokeStyle = "#e5e7eb";
+    c.lineWidth = 1 / scale.value;
+    for (let y = startY; y <= bottom; y += 36) {
+      c.beginPath();
+      c.moveTo(left, y);
+      c.lineTo(right, y);
+      c.stroke();
+    }
+    if (background.value === "grid") {
+      for (let x = startX; x <= right; x += 36) {
         c.beginPath();
-        c.moveTo(0, y);
-        c.lineTo(width, y);
+        c.moveTo(x, top);
+        c.lineTo(x, bottom);
         c.stroke();
-      }
-      if (background.value === "grid") {
-        for (let x = 36; x < width; x += 36) {
-          c.beginPath();
-          c.moveTo(x, 0);
-          c.lineTo(x, height);
-          c.stroke();
-        }
       }
     }
     c.restore();
@@ -96,11 +108,14 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     const c = ctx();
     if (!canvas || !c) return;
     const dpr = window.devicePixelRatio || 1;
-    c.save();
-    c.setTransform(dpr, 0, 0, dpr, 0, 0);
     const width = canvas.width / dpr;
     const height = canvas.height / dpr;
-    c.clearRect(0, 0, width, height);
+    c.save();
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = "#ffffff";
+    c.fillRect(0, 0, width, height);
+    c.translate(panX.value, panY.value);
+    c.scale(scale.value, scale.value);
     drawBackground(c, width, height);
     for (const stroke of strokes.value) drawStroke(c, stroke);
     c.restore();
@@ -110,7 +125,11 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     const canvas = canvasRef.value!;
     const rect = canvas.getBoundingClientRect();
     const pressure = e.pressure > 0 ? e.pressure : 0.5;
-    return [e.clientX - rect.left, e.clientY - rect.top, pressure];
+    return [
+      (e.clientX - rect.left - panX.value) / scale.value,
+      (e.clientY - rect.top - panY.value) / scale.value,
+      pressure
+    ];
   }
 
   function canDraw(e: PointerEvent) {
@@ -122,11 +141,13 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     const canvas = canvasRef.value;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const radius = 14;
+    const x = (e.clientX - rect.left - panX.value) / scale.value;
+    const y = (e.clientY - rect.top - panY.value) / scale.value;
+    const radius = eraserSize.value / scale.value;
     for (let i = strokes.value.length - 1; i >= 0; i--) {
-      const hit = strokes.value[i].points.some(([px, py]) => Math.hypot(px - x, py - y) <= radius);
+      const hit = strokes.value[i].points.some(
+        ([px, py]) => Math.hypot(px - x, py - y) <= radius
+      );
       if (hit) {
         strokes.value = strokes.value.filter((_, index) => index !== i);
         redoStack.value = [];
@@ -137,6 +158,16 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
   }
 
   function onPointerDown(e: PointerEvent) {
+    if (tool.value === "pan") {
+      e.preventDefault();
+      panning = true;
+      panStartX = e.clientX;
+      panStartY = e.clientY;
+      panOriginX = panX.value;
+      panOriginY = panY.value;
+      canvasRef.value?.setPointerCapture?.(e.pointerId);
+      return;
+    }
     if (!canDraw(e)) return;
     e.preventDefault();
     if (tool.value === "eraser") {
@@ -152,6 +183,12 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
   }
 
   function onPointerMove(e: PointerEvent) {
+    if (panning) {
+      panX.value = panOriginX + (e.clientX - panStartX);
+      panY.value = panOriginY + (e.clientY - panStartY);
+      render();
+      return;
+    }
     if (tool.value === "eraser" && (e.buttons || e.pointerType === "pen")) {
       eraseAt(e);
       return;
@@ -165,7 +202,30 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
 
   function onPointerUp() {
     drawing.value = false;
+    panning = false;
     current = null;
+  }
+
+  function zoomBy(factor: number) {
+    const canvas = canvasRef.value;
+    if (!canvas) return;
+    const oldScale = scale.value;
+    const next = Math.min(4, Math.max(0.5, oldScale * factor));
+    if (next === oldScale) return;
+    const rect = canvas.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    panX.value = centerX - ((centerX - panX.value) / oldScale) * next;
+    panY.value = centerY - ((centerY - panY.value) / oldScale) * next;
+    scale.value = next;
+    render();
+  }
+
+  function resetView() {
+    scale.value = 1;
+    panX.value = 0;
+    panY.value = 0;
+    render();
   }
 
   function undo() {
@@ -208,6 +268,8 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     c.fillStyle = "#ffffff";
     c.fillRect(0, 0, off.width, off.height);
     c.scale(2, 2);
+    c.translate(panX.value, panY.value);
+    c.scale(scale.value, scale.value);
     drawBackground(c, width, height);
     for (const stroke of strokes.value) drawStroke(c, stroke);
     return new Promise((resolve) => {
@@ -230,8 +292,12 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     tool,
     color,
     size,
+    eraserSize,
     allowFinger,
     background,
+    scale,
+    panX,
+    panY,
     canUndo,
     canRedo,
     isEmpty,
@@ -242,6 +308,8 @@ export function useHandwriting(canvasRef: Ref<HTMLCanvasElement | null>) {
     redo,
     clear,
     setStrokes,
+    zoomBy,
+    resetView,
     toBlob
   };
 }

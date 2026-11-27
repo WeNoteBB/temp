@@ -11,8 +11,20 @@ const props = defineProps<{
 
 const canvasRef = ref<HTMLCanvasElement | null>(null);
 const hw = useHandwriting(canvasRef);
-const { tool, color, size, allowFinger, background, canUndo, canRedo, strokes } = hw;
+const {
+  tool,
+  color,
+  size,
+  eraserSize,
+  allowFinger,
+  background,
+  scale,
+  canUndo,
+  canRedo,
+  strokes
+} = hw;
 const fullscreen = ref(false);
+const COLORS = ["#1d2433", "#2f6fed", "#d64545", "#1f8a5b"];
 
 let timer: number | undefined;
 
@@ -55,6 +67,7 @@ defineExpose({
     <div class="canvas-toolbar">
       <button class="btn" :class="{ active: tool === 'pen' }" type="button" @click="tool = 'pen'">笔</button>
       <button class="btn" :class="{ active: tool === 'eraser' }" type="button" @click="tool = 'eraser'">橡皮</button>
+      <button class="btn" :class="{ active: tool === 'pan' }" type="button" @click="tool = 'pan'">移动</button>
       <button class="btn" type="button" :disabled="!canUndo" @click="hw.undo">撤销</button>
       <button class="btn" type="button" :disabled="!canRedo" @click="hw.redo">重做</button>
       <button class="btn" type="button" @click="hw.clear">清空</button>
@@ -70,11 +83,32 @@ defineExpose({
       <button class="btn" :class="{ active: background === 'grid' }" type="button" @click="background = 'grid'">
         方格
       </button>
+      <button class="btn" type="button" @click="hw.zoomBy(0.8)">－</button>
+      <span class="muted small">{{ Math.round(scale * 100) }}%</span>
+      <button class="btn" type="button" @click="hw.zoomBy(1.25)">＋</button>
+      <button class="btn" type="button" @click="hw.resetView">复位</button>
       <button class="btn" type="button" @click="fullscreen = !fullscreen">
         {{ fullscreen ? "退出全屏" : "全屏" }}
       </button>
+      <span v-for="preset in COLORS" :key="preset" class="color-dot-wrap">
+        <button
+          class="color-dot"
+          :class="{ active: color === preset }"
+          :style="{ background: preset }"
+          type="button"
+          :aria-label="`笔色 ${preset}`"
+          @click="color = preset"
+        />
+      </span>
       <input v-model="color" type="color" aria-label="笔迹颜色" />
-      <input v-model.number="size" type="range" min="1" max="8" step="1" aria-label="笔迹粗细" />
+      <label class="muted small">
+        粗细
+        <input v-model.number="size" type="range" min="1" max="20" step="0.5" aria-label="笔迹粗细" />
+      </label>
+      <label v-if="tool === 'eraser'" class="muted small">
+        橡皮
+        <input v-model.number="eraserSize" type="range" min="4" max="40" step="1" aria-label="橡皮大小" />
+      </label>
     </div>
     <div class="canvas-wrap" :class="{ fullscreen }">
       <button

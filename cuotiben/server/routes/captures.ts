@@ -7,6 +7,7 @@ import {
   createCapture,
   enqueueProcess,
   getCapture,
+  listCaptures,
   manualReview,
   retryCapture,
   saveBoxes
@@ -30,6 +31,12 @@ export async function captureRoutes(app: FastifyInstance) {
         .send({ ok: false, error: { code: "BAD_REQUEST", message: parsed.error.issues[0].message } });
     }
     return { ok: true, data: createCapture(app.db, req.user.id, parsed.data) };
+  });
+
+  app.get("/api/captures", { preHandler: requireAuth }, async (req) => {
+    const query = req.query as { limit?: string };
+    const limit = query.limit ? Number(query.limit) : 30;
+    return { ok: true, data: listCaptures(app.db, req.user.id, limit) };
   });
 
   app.get("/api/captures/:id", { preHandler: requireAuth }, async (req) => {

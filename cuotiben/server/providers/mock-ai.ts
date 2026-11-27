@@ -1,4 +1,4 @@
-import type { AiInput, AiProvider, VariantGeneration } from "./ai";
+import type { AiInput, AiProvider, TutorInput, TutorResult, VariantGeneration } from "./ai";
 
 export class MockAiProvider implements AiProvider {
   async generateVariants(input: AiInput): Promise<VariantGeneration> {
@@ -10,6 +10,12 @@ export class MockAiProvider implements AiProvider {
         difficulty: input.difficulty ?? 3,
         knowledgePoints: ["示例知识点"]
       }))
+    };
+  }
+
+  async tutor(input: TutorInput): Promise<TutorResult> {
+    return {
+      text: `（Mock 讲题）先看题目：${input.question.stemMd}\n\n你问的是：${input.message}`
     };
   }
 }

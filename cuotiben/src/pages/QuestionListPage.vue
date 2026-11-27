@@ -85,6 +85,7 @@ onMounted(loadBase);
     <div class="page-head">
       <h1>错题</h1>
       <div class="spacer" />
+      <router-link class="btn ghost small" to="/captures">拍题记录</router-link>
       <router-link class="btn primary" to="/questions/new">手动新增</router-link>
     </div>
 

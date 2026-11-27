@@ -5,7 +5,7 @@ import { loginNewUser } from "./helpers";
 test("拍整页 → Mock 切题 → 调整 → 批量入库", async ({ page }) => {
   await loginNewUser(page, test.info().workerIndex);
 
-  await page.getByRole("link", { name: "拍题" }).click();
+  await page.getByRole("link", { name: "拍题", exact: true }).click();
   await expect(page).toHaveURL(/\/captures\/new$/);
 
   const png = await sharp({

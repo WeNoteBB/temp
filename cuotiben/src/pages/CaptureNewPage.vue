@@ -3,43 +3,52 @@ import { onMounted, onUnmounted, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api, ApiError, uploadImage } from "@/api";
 import { compressImage } from "@/lib/image";
+import { newId } from "@/lib/id";
 import type { Capture, Subject } from "@shared/types";
 
 const router = useRouter();
 const subjects = ref<Subject[]>([]);
 const subjectId = ref<number | null>(null);
-const file = ref<File | null>(null);
+const files = ref<File[]>([]);
 const previewUrl = ref("");
 const busy = ref(false);
 const step = ref("");
 const error = ref("");
+const batchKey = ref("");
 
 function onFileChange(event: Event) {
   const input = event.target as HTMLInputElement;
-  const selected = input.files?.[0] ?? null;
+  const selected = Array.from(input.files ?? []);
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
-  file.value = selected;
-  previewUrl.value = selected ? URL.createObjectURL(selected) : "";
+  files.value = selected;
+  previewUrl.value = selected[0] ? URL.createObjectURL(selected[0]) : "";
+  batchKey.value = selected.length ? newId() : "";
 }
 
 async function submit() {
   error.value = "";
-  if (!file.value || !subjectId.value) {
+  if (!files.value.length || !subjectId.value) {
     error.value = "请选择图片和科目";
     return;
   }
   busy.value = true;
   try {
-    step.value = "压缩图片…";
-    const blob = await compressImage(file.value);
-    step.value = "上传原图…";
-    const pageKey = await uploadImage(blob, "capture");
-    step.value = "创建并排队切题…";
-    const capture = await api.post<Capture>("/captures", {
-      pageKey,
-      subjectId: subjectId.value
-    });
-    router.push(`/captures/${capture.id}`);
+    const created: Capture[] = [];
+    for (let index = 0; index < files.value.length; index++) {
+      const prefix = files.value.length > 1 ? `第 ${index + 1}/${files.value.length} 页：` : "";
+      step.value = `${prefix}压缩图片…`;
+      const blob = await compressImage(files.value[index]);
+      step.value = `${prefix}上传原图…`;
+      const pageKey = await uploadImage(blob, "capture");
+      step.value = `${prefix}创建并排队切题…`;
+      const capture = await api.post<Capture>("/captures", {
+        pageKey,
+        subjectId: subjectId.value,
+        clientKey: `${batchKey.value}-${index}`
+      });
+      created.push(capture);
+    }
+    router.push(created.length > 1 ? "/captures" : `/captures/${created[0].id}`);
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "上传失败，请重试";
     step.value = "";
@@ -66,6 +75,8 @@ onUnmounted(() => {
     <div class="page-head">
       <router-link class="btn ghost small" to="/">返回</router-link>
       <h1>拍题</h1>
+      <div class="spacer" />
+      <router-link class="btn ghost small" to="/captures">拍题记录</router-link>
     </div>
 
     <p v-if="error" class="error">{{ error }}</p>
@@ -79,19 +90,20 @@ onUnmounted(() => {
       </label>
 
       <label class="field">
-        <span>整页拍照 / 选图</span>
-        <input type="file" accept="image/*" capture="environment" @change="onFileChange" />
+        <span>整页拍照 / 选图（可多选）</span>
+        <input type="file" accept="image/*" capture="environment" multiple @change="onFileChange" />
       </label>
 
-      <p class="muted small">拍照前先裁掉姓名、学校等无关信息。</p>
+      <p class="muted small">拍照前先裁掉姓名、学校等无关信息；多选会按页分别切题。</p>
 
       <img v-if="previewUrl" class="capture-preview" :src="previewUrl" alt="整页预览" />
+      <p v-if="files.length > 1" class="muted small">已选 {{ files.length }} 页，当前预览第 1 页。</p>
 
       <p v-if="busy" class="capture-steps">{{ step }}</p>
 
       <div class="form-actions">
         <router-link class="btn ghost" to="/">取消</router-link>
-        <button class="btn primary" type="submit" :disabled="busy || !file">
+        <button class="btn primary" type="submit" :disabled="busy || !files.length">
           {{ busy ? "处理中…" : "上传并切题" }}
         </button>
       </div>

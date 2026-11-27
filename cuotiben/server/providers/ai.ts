@@ -23,8 +23,25 @@ export interface AiInput {
   difficulty?: number;
 }
 
+export interface TutorInput {
+  question: Question;
+  subjectName: string;
+  history: Array<{ role: "user" | "assistant"; content: string }>;
+  message: string;
+}
+
+export interface TutorResult {
+  text: string;
+  usage?: {
+    model: string;
+    inputTokens: number;
+    outputTokens: number;
+  };
+}
+
 export interface AiProvider {
   generateVariants(input: AiInput): Promise<VariantGeneration>;
+  tutor(input: TutorInput): Promise<TutorResult>;
 }
 
 export function createAiProvider(config: AppConfig): AiProvider {

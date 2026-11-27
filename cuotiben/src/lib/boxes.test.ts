@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveBox, resizeBox, toPercentStyle } from "./boxes";
+import { moveBox, resizeBox, toPercentStyle, unionBox } from "./boxes";
 
 describe("box math", () => {
   it("moveBox 移动且不越界", () => {
@@ -23,5 +23,11 @@ describe("box math", () => {
       width: "50%",
       height: "40%"
     });
+  });
+
+  it("unionBox 合并两个框", () => {
+    expect(unionBox([0.1, 0.1, 0.2, 0.2], [0.4, 0.3, 0.3, 0.3])).toEqual([
+      0.1, 0.1, 0.6, 0.5
+    ]);
   });
 });

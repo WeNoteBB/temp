@@ -30,6 +30,11 @@ const savingEdit = ref(false);
 const editing = ref(false);
 const uploadingAsset = ref(false);
 const note = ref("");
+const tutorOpen = ref(false);
+const tutorBusy = ref(false);
+const tutorInput = ref("");
+const tutorError = ref("");
+const tutorMessages = ref<Array<{ role: "user" | "assistant"; content: string }>>([]);
 const error = ref("");
 const variantError = ref("");
 const message = ref("");
@@ -174,6 +179,28 @@ async function removeVariant(variantId: string) {
     variants.value = variants.value.filter((item) => item.id !== variantId);
   } catch (e) {
     variantError.value = e instanceof ApiError ? e.message : "删除失败";
+  }
+}
+
+async function sendTutor() {
+  if (!question.value || !tutorInput.value.trim() || tutorBusy.value) return;
+  const message = tutorInput.value.trim();
+  const history = [...tutorMessages.value];
+  tutorMessages.value.push({ role: "user", content: message });
+  tutorInput.value = "";
+  tutorBusy.value = true;
+  tutorError.value = "";
+  try {
+    const result = await api.post<{ reply: string }>(
+      `/questions/${question.value.id}/tutor`,
+      { message, history },
+      90_000
+    );
+    tutorMessages.value.push({ role: "assistant", content: result.reply });
+  } catch (e) {
+    tutorError.value = e instanceof ApiError ? e.message : "讲题失败，请重试";
+  } finally {
+    tutorBusy.value = false;
   }
 }
 
@@ -352,6 +379,47 @@ onMounted(load);
         <p class="muted">这道题已归档，恢复后才能继续订正。</p>
         <h2 style="margin-top: 18px">订正记录</h2>
         <AttemptTimeline :attempts="attempts" @remove="removeAttempt" />
+      </div>
+    </div>
+
+    <div v-if="question" class="pane" style="margin-top: 16px">
+      <div class="pane-head">
+        <h2>AI 讲题</h2>
+        <span class="spacer" />
+        <button
+          class="btn small"
+          type="button"
+          :disabled="question.status !== 'active'"
+          @click="tutorOpen = !tutorOpen"
+        >
+          {{ tutorOpen ? "收起" : "打开讲题" }}
+        </button>
+      </div>
+      <div v-if="tutorOpen" class="tutor-panel">
+        <div v-if="tutorMessages.length === 0" class="muted small">
+          可以问「这一步为什么这样变形？」「还有别的解法吗？」
+        </div>
+        <div
+          v-for="(item, index) in tutorMessages"
+          :key="index"
+          class="tutor-message"
+          :class="item.role"
+        >
+          <MarkdownView v-if="item.role === 'assistant'" :source="item.content" />
+          <span v-else>{{ item.content }}</span>
+        </div>
+        <p v-if="tutorError" class="error" role="alert">{{ tutorError }}</p>
+        <div class="search-row" style="margin: 0">
+          <input
+            v-model="tutorInput"
+            placeholder="继续追问…"
+            :disabled="tutorBusy"
+            @keyup.enter="sendTutor"
+          />
+          <button class="btn primary" type="button" :disabled="tutorBusy" @click="sendTutor">
+            {{ tutorBusy ? "思考中…" : "发送" }}
+          </button>
+        </div>
       </div>
     </div>
 

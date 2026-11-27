@@ -65,13 +65,70 @@ crontab -e
 ## 6. 日志
 
 - PM2 日志：`/var/log/cuotiben/{out,error}.log`
-- 安装 `pm2-logrotate`：`pm2 install pm2-logrotate`
+- 安装日志轮转配置：
+
+```bash
+sudo cp deploy/logrotate-cuotiben /etc/logrotate.d/cuotiben
+sudo logrotate -d /etc/logrotate.d/cuotiben   # 干跑检查
+```
+
+每天轮转、保留 14 天、压缩；`copytruncate` 避免 PM2 需要重开文件。
+也可以额外安装 `pm2-logrotate`，但二选一即可。
+
 - nginx 日志按发行版默认轮转
 - 建议加磁盘告警；2G 机器上 `dist` 和图片是主要占用
 
-## 7. 注意
+## 7. Pad 怎么访问
+
+### 正式环境（推荐）
+
+1. 域名解析到服务器 IP。
+2. 按上面步骤跑 nginx + HTTPS。
+3. Pad 用 Safari/Chrome 打开 `https://your.domain`。
+4. 登录后：
+   - iPad Safari：分享按钮 → **添加到主屏幕**
+   - 安卓 Chrome：右上角菜单 → **安装应用 / 添加到主屏幕**
+5. 以后从桌面图标进入，接近全屏，没有地址栏。
+
+注意：
+
+- PWA 和 `secure` Cookie 都要求 HTTPS；不要用 `http://服务器IP` 直接访问。
+- iOS 拍照/上传图片在 HTTPS 下最稳；如果相机不弹，检查 Safari 站点权限。
+- 反向代理要保留 Cookie 和 `X-Forwarded-Proto`，否则登录会反复跳回。
+
+### 局域网临时试用（不部署）
+
+Mac 和 Pad 连同一个 Wi-Fi：
+
+```bash
+# 终端 1
+npm run dev:server
+
+# 终端 2（让 Vite 监听所有网卡）
+npm run dev:web -- --host 0.0.0.0
+```
+
+查 Mac 的局域网 IP：
+
+```bash
+ipconfig getifaddr en0
+```
+
+Pad 打开 `http://<Mac的IP>:5173`，邀请码用 `.env` 里的 `DEV_INVITE_CODE`（默认 `FAMILY`）。
+
+局域网 HTTP 下可以登录、拍题、手写，但 **不能安装 PWA**（Service Worker 要求 HTTPS 或 localhost）；正式使用请走上面的 HTTPS 部署。
+
+### 上线前检查
+
+- `curl https://your.domain/healthz` 返回 `{"ok":true,...}`
+- 登录后拍一页，确认 Qwen 切题、调框、入库
+- Pad 横竖屏、手写掌托、拍照方向各试一次
+- `tools/backup.sh` 手动跑一次，确认 `backups/` 有 DB 和 uploads
+
+## 8. 注意
 
 - 上传限制：nginx `client_max_body_size 12m`，应用预签名限制 10MB
 - SQLite 已开 WAL；不要多实例同时写
 - 反向代理必须保留 Cookie 和 `X-Forwarded-Proto`
 - 不要暴露 `data/` 目录
+- `.env` 不要提交；百炼 key 泄露后立即在控制台删除重建

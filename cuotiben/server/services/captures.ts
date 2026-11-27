@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { z } from "zod";
 import { z as zod } from "zod";
 import sharp from "sharp";
@@ -90,9 +90,28 @@ export function getCapture(db: Db, userId: string, id: string): Capture {
   return toCapture(loadOwnedCapture(db, userId, id));
 }
 
+export function listCaptures(db: Db, userId: string, limit = 30): Capture[] {
+  return db
+    .select()
+    .from(captures)
+    .where(eq(captures.userId, userId))
+    .orderBy(desc(captures.createdAt))
+    .limit(Math.min(limit, 100))
+    .all()
+    .map(toCapture);
+}
+
 export function createCapture(db: Db, userId: string, input: CaptureCreateInput): Capture {
   assertSubject(db, input.subjectId);
   assertPageKey(userId, input.pageKey);
+  if (input.clientKey) {
+    const existing = db
+      .select()
+      .from(captures)
+      .where(and(eq(captures.userId, userId), eq(captures.clientKey, input.clientKey)))
+      .get();
+    if (existing) return toCapture(existing);
+  }
   const id = randomUUID();
   const now = Date.now();
   db.transaction((tx) => {
@@ -103,6 +122,7 @@ export function createCapture(db: Db, userId: string, input: CaptureCreateInput)
         subjectId: input.subjectId,
         pageKey: input.pageKey,
         status: "uploaded",
+        clientKey: input.clientKey ?? null,
         createdAt: now,
         updatedAt: now
       })
@@ -268,6 +288,12 @@ export async function confirmCapture(
     thumbKey: string;
     width: number;
     height: number;
+    figures: Array<{
+      key: string;
+      width: number;
+      height: number;
+      kind: "figure" | "table";
+    }>;
   }> = [];
   const writtenKeys: string[] = [];
 
@@ -281,12 +307,33 @@ export async function confirmCapture(
       writtenKeys.push(fullKey);
       await storage.putObject(thumbKey, cropped.thumb, "image/webp");
       writtenKeys.push(thumbKey);
+
+      const figures: Array<{
+        key: string;
+        width: number;
+        height: number;
+        kind: "figure" | "table";
+      }> = [];
+      for (const [figureIndex, figure] of (question.figures ?? []).entries()) {
+        const figureCropped = await cropQuestion(page, figure.bbox);
+        const key = `u/${userId}/questions/${questionId}/figure-${figureIndex}.webp`;
+        await storage.putObject(key, figureCropped.full, "image/webp");
+        writtenKeys.push(key);
+        figures.push({
+          key,
+          width: figureCropped.width,
+          height: figureCropped.height,
+          kind: figure.kind
+        });
+      }
+
       created.push({
         questionId,
         fullKey,
         thumbKey,
         width: cropped.width,
-        height: cropped.height
+        height: cropped.height,
+        figures
       });
     }
 
@@ -342,6 +389,20 @@ export async function confirmCapture(
             sort: 0
           })
           .run();
+        item.figures.forEach((figure, figureIndex) => {
+          tx.insert(questionAssets)
+            .values({
+              id: randomUUID(),
+              questionId: item.questionId,
+              kind: figure.kind,
+              ossKey: figure.key,
+              width: figure.width,
+              height: figure.height,
+              bbox: null,
+              sort: figureIndex + 1
+            })
+            .run();
+        });
       });
     });
   } catch (error) {
