@@ -118,6 +118,20 @@ Pad 打开 `http://<Mac的IP>:5173`，邀请码用 `.env` 里的 `DEV_INVITE_COD
 
 局域网 HTTP 下可以登录、拍题、手写，但 **不能安装 PWA**（Service Worker 要求 HTTPS 或 localhost）；正式使用请走上面的 HTTPS 部署。
 
+### 没有域名，直接用公网 IP
+
+可以临时跑，但只能 HTTP，**不能安装 PWA**，且手机号/Cookie 在公网明文传输，建议只用于验收。
+
+服务器 `.env` 增加：
+
+```bash
+COOKIE_SECURE=false
+```
+
+否则生产模式下 `secure` Cookie 在 HTTP 下不会被浏览器发送，表现为登录后又回登录页。
+nginx 只监听 80，`server_name _;`，把 `PUBLIC_BASE_URL` 改成 `http://公网IP`。
+Pad 打开 `http://公网IP` 即可；验收完尽快换域名 + HTTPS。
+
 ### 上线前检查
 
 - `curl https://your.domain/healthz` 返回 `{"ok":true,...}`

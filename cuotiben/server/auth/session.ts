@@ -46,7 +46,7 @@ export function setSessionCookie(app: FastifyInstance, reply: FastifyReply, id: 
     signed: true,
     httpOnly: true,
     sameSite: "lax",
-    secure: app.config.isProd,
+    secure: app.config.cookieSecure ?? app.config.isProd,
     path: "/",
     maxAge: TTL / 1000
   });

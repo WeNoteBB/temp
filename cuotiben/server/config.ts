@@ -19,6 +19,7 @@ export interface AppConfig {
   dashscopeBaseUrl: string;
   qwenOcrModel: string;
   qwenAiModel: string;
+  cookieSecure?: boolean;
   publicBaseUrl: string;
 }
 
@@ -43,6 +44,10 @@ export function loadConfig(): AppConfig {
       process.env.DASHSCOPE_BASE_URL ?? "https://dashscope.aliyuncs.com/compatible-mode/v1",
     qwenOcrModel: process.env.QWEN_OCR_MODEL ?? "qwen3.5-ocr",
     qwenAiModel: process.env.QWEN_AI_MODEL ?? "qwen3.8-flash",
+    cookieSecure:
+      process.env.COOKIE_SECURE === undefined
+        ? undefined
+        : process.env.COOKIE_SECURE === "true",
     publicBaseUrl: process.env.PUBLIC_BASE_URL ?? "http://localhost:5173"
   };
 }
