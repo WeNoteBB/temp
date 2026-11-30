@@ -149,7 +149,7 @@ Pad 打开 `http://公网IP` 即可；验收完尽快换域名 + HTTPS。
 
 ## 9. 无 SSH：打包上传部署（IP + 8080）
 
-适合没有配置 SSH、只能在阿里云 Workbench 里操作的场景。
+已在 `8.138.161.122:8080` 实际部署通过（2026-11-30）。服务器只有 1.6G 内存，**不要在服务器上编译 native 模块**：用官方 Node 22.23.5，`better-sqlite3` 13.x 自带 linux-x64 预编译二进制，`npm ci` 约 30 秒完成。
 
 ### 本机打包
 
@@ -174,18 +174,25 @@ tar -czf cuotiben-ip-deploy.tar.gz \
 
 ### 服务器准备
 
-Ubuntu（当前服务器 nginx 显示 Ubuntu）：
+Ubuntu 22.04：
 
 ```bash
 apt-get update
-apt-get install -y git nginx sqlite3 curl
-curl -fsSL https://deb.nodesource.com/setup_22.x | bash -
-apt-get install -y nodejs
-npm install -g pm2
+apt-get install -y nginx sqlite3 curl xz-utils
 mkdir -p /srv/cuotiben /var/log/cuotiben
+
+# 系统自带 Node 12、旧版 22.11 都可能让 better-sqlite3 段错误；
+# 统一用官方 Node 22.23.5，装在 /opt，不动系统 node。
+cd /tmp
+curl -fsSLO https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz
+tar -xJf node-v22.23.5-linux-x64.tar.xz -C /opt
+ln -sfn /opt/node-v22.23.5-linux-x64 /opt/node-v22.23.5
+export PATH=/opt/node-v22.23.5-linux-x64/bin:$PATH
+node -v    # v22.23.5
+npm install -g pm2
 ```
 
-如果 `cat /etc/os-release` 显示不是 Ubuntu，告诉我，我换成 dnf/yum 命令。
+如果 `cat /etc/os-release` 显示不是 Ubuntu，把 apt 换成 dnf/yum。
 
 ### 上传并启动
 
@@ -201,10 +208,20 @@ nano .env
 # 必填：DASHSCOPE_API_KEY、SESSION_SECRET（openssl rand -hex 32）
 # 确认 PUBLIC_BASE_URL=http://8.138.161.122:8080
 # 确认 COOKIE_SECURE=false
+# 建议改掉 DEV_INVITE_CODE=FAMILY
 
-npm ci
-pm2 start deploy/ecosystem-ip.cjs
+export PATH=/opt/node-v22.23.5-linux-x64/bin:$PATH
+npm ci --no-audit --no-fund
+# 不应出现 node-gyp / cc1plus；若出现立即 Ctrl-C，说明 Node 选错了
+
+# 先验证 native 模块
+node -e "const D=require('better-sqlite3'); new D(':memory:').close(); console.log('SQLITE_OK')"
+
+pm2 start deploy/ecosystem-ip.config.json
 pm2 save
+pm2 startup systemd -u root --hp /root
+systemctl is-enabled pm2-root
+# 确认 /etc/systemd/system/pm2-root.service 的 PATH 含 /opt/node-v22.23.5-linux-x64/bin
 
 cp deploy/nginx-ip-8080.conf /etc/nginx/sites-available/cuotiben
 ln -sf /etc/nginx/sites-available/cuotiben /etc/nginx/sites-enabled/cuotiben
@@ -214,4 +231,16 @@ curl http://127.0.0.1:8790/healthz
 curl -I http://127.0.0.1:8080/
 ```
 
-Pad 打开 `http://8.138.161.122:8080`。HTTP 下 PWA 不能安装，但登录、拍题、手写、AI 都能用。
+外网再验一次：
+
+```bash
+curl http://8.138.161.122:8080/healthz
+```
+
+Pad 打开 `http://8.138.161.122:8080`，邀请码默认 `FAMILY`。HTTP 下 PWA 不能安装，但登录、拍题、手写、AI 都能用；Cookie 在公网明文传输，验收后尽快上 HTTPS，并把 `COOKIE_SECURE` 改回 `true`。
+
+### 已知坑
+
+- `better-sqlite3` 13.2.0 的 npm 包里已带 `prebuilds/linux-x64.node`。不要 `npm rebuild --build-from-source`，也不要在 1.6G 机器上编译，会 OOM 到 SSH 超时。
+- PM2 不把 `.cjs` 当配置文件，会把它当脚本执行（进程名变成 `ecosystem-ip` 且 8790 不监听）。用 `deploy/ecosystem-ip.config.json`。
+- 如果 `pm2 list` 里名字不是 `cuotiben`，`pm2 delete all` 后用 JSON 配置重来。
