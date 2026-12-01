@@ -43,6 +43,32 @@ describe("uploads", () => {
     await cleanup();
   });
 
+  it("本地 PUT 支持大于 1MB 的图片", async () => {
+    const { app, cleanup } = await createTestApp();
+    const cookie = await login(app);
+
+    const size = 2 * 1024 * 1024;
+    const presign = await app.inject({
+      method: "POST",
+      url: "/api/uploads/presign",
+      cookies: { cb_session: cookie },
+      payload: { purpose: "capture", contentType: "image/jpeg", size }
+    });
+    expect(presign.statusCode).toBe(200);
+    const { key, url } = presign.json().data;
+
+    const put = await app.inject({
+      method: "PUT",
+      url,
+      cookies: { cb_session: cookie },
+      headers: { "content-type": "image/jpeg" },
+      payload: Buffer.alloc(size, 1)
+    });
+    expect(put.statusCode).toBe(200);
+    expect(put.json().data.key).toBe(key);
+    await cleanup();
+  });
+
   it("不能读取别人的文件", async () => {
     const { app, cleanup } = await createTestApp();
     const cookieA = await login(app, "13800138000");

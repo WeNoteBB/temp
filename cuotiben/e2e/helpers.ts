@@ -5,7 +5,7 @@ export async function loginNewUser(page: Page, workerIndex = 0) {
   const phone = `139${suffix}`;
   await page.goto("/login");
   await page.fill('input[autocomplete="tel"]', phone);
-  await page.fill('input[autocomplete="off"]', "FAMILY");
+  await page.fill('input[autocomplete="off"]', "123456");
   await page.getByRole("button", { name: "进入错题本" }).click();
   await expect(page).toHaveURL(/\/$/);
 }

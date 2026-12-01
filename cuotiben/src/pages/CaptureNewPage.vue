@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { api, ApiError, uploadImage } from "@/api";
 import { compressImage } from "@/lib/image";
 import { newId } from "@/lib/id";
-import type { Capture, Subject } from "@shared/types";
+import type { Capture, Notebook, Subject } from "@shared/types";
 
+const route = useRoute();
 const router = useRouter();
+const notebookId = route.query.notebookId ? String(route.query.notebookId) : null;
 const subjects = ref<Subject[]>([]);
 const subjectId = ref<number | null>(null);
 const files = ref<File[]>([]);
@@ -44,6 +46,7 @@ async function submit() {
       const capture = await api.post<Capture>("/captures", {
         pageKey,
         subjectId: subjectId.value,
+        notebookId,
         clientKey: `${batchKey.value}-${index}`
       });
       created.push(capture);
@@ -60,6 +63,10 @@ onMounted(async () => {
   try {
     subjects.value = await api.get<Subject[]>("/subjects");
     subjectId.value = subjects.value[0]?.id ?? null;
+    if (notebookId) {
+      const notebook = await api.get<Notebook>(`/notebooks/${notebookId}`);
+      subjectId.value = notebook.subjectId;
+    }
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "加载失败";
   }

@@ -32,19 +32,27 @@ export async function uploadRoutes(app: FastifyInstance) {
     return { ok: true, data: result };
   });
 
-  app.put("/api/uploads/local/*", { preHandler: requireAuth }, async (req, reply) => {
-    const key = localKey(req, (req.params as { "*": string })["*"]);
-    if (!(app.storage instanceof LocalStorageProvider)) {
-      return reply.code(400).send({ ok: false, error: { code: "BAD_STORAGE", message: "当前不是本地存储" } });
+  app.put(
+    "/api/uploads/local/*",
+    { preHandler: requireAuth, bodyLimit: 11 * 1024 * 1024 },
+    async (req, reply) => {
+      const key = localKey(req, (req.params as { "*": string })["*"]);
+      if (!(app.storage instanceof LocalStorageProvider)) {
+        return reply
+          .code(400)
+          .send({ ok: false, error: { code: "BAD_STORAGE", message: "当前不是本地存储" } });
+      }
+      assertSafeKey(app.config.uploadDir, key);
+      const body = req.body;
+      if (!Buffer.isBuffer(body)) {
+        return reply
+          .code(400)
+          .send({ ok: false, error: { code: "BAD_BODY", message: "缺少图片内容" } });
+      }
+      await app.storage.putObject(key, body, String(req.headers["content-type"] ?? "image/jpeg"));
+      return { ok: true, data: { key } };
     }
-    assertSafeKey(app.config.uploadDir, key);
-    const body = req.body;
-    if (!Buffer.isBuffer(body)) {
-      return reply.code(400).send({ ok: false, error: { code: "BAD_BODY", message: "缺少图片内容" } });
-    }
-    await app.storage.putObject(key, body, String(req.headers["content-type"] ?? "image/jpeg"));
-    return { ok: true, data: { key } };
-  });
+  );
 
   app.get("/api/uploads/sign", { preHandler: requireAuth }, async (req) => {
     const key = localKey(req, String((req.query as { key?: string }).key ?? ""));

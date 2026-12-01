@@ -46,6 +46,7 @@ export function createAttempt(
       result: input.result,
       durationMs: input.durationMs ?? null,
       imageKey: input.imageKey ?? null,
+      mode: input.mode ?? null,
       note: input.note ?? null,
       idempotencyKey: input.idempotencyKey,
       createdAt: Date.now()

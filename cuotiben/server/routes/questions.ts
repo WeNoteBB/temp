@@ -22,6 +22,8 @@ export async function questionRoutes(app: FastifyInstance) {
     const q = req.query as Record<string, string | undefined>;
     const filters: QuestionFilters = {
       subjectId: q.subjectId ? Number(q.subjectId) : undefined,
+      notebookId: q.notebookId || undefined,
+      chapterId: q.chapterId || undefined,
       tagIds: q.tagIds ? q.tagIds.split(",").filter(Boolean) : undefined,
       q: q.q || undefined,
       status: q.status === "archived" ? "archived" : "active",

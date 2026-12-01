@@ -17,6 +17,8 @@ import type {
 import type { Db } from "../db/client";
 import {
   attempts,
+  notebookChapters,
+  notebooks,
   questionAssets,
   questionTags,
   questions,
@@ -67,6 +69,16 @@ export function assertTags(db: Db, userId: string, tagIds: string[]) {
 export function assertSubject(db: Db, subjectId: number) {
   const subject = db.select().from(subjects).where(eq(subjects.id, subjectId)).get();
   if (!subject) throw new AppError(400, "SUBJECT_INVALID", "科目不存在");
+}
+
+function assertNotebook(db: Db, userId: string, notebookId: string | null | undefined) {
+  if (!notebookId) return;
+  const row = db
+    .select()
+    .from(notebooks)
+    .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, userId)))
+    .get();
+  if (!row) throw new AppError(400, "NOTEBOOK_INVALID", "错题本不存在");
 }
 
 function hydrate(db: Db, userId: string, rows: Array<typeof questions.$inferSelect>): Question[] {
@@ -142,6 +154,8 @@ function hydrate(db: Db, userId: string, rows: Array<typeof questions.$inferSele
 
 export interface QuestionFilters {
   subjectId?: number;
+  notebookId?: string;
+  chapterId?: string;
   tagIds?: string[];
   q?: string;
   status?: "active" | "archived";
@@ -159,6 +173,8 @@ export function listQuestions(db: Db, userId: string, filters: QuestionFilters =
     eq(questions.status, filters.status ?? "active")
   ];
   if (filters.subjectId) conditions.push(eq(questions.subjectId, filters.subjectId));
+  if (filters.notebookId) conditions.push(eq(questions.notebookId, filters.notebookId));
+  if (filters.chapterId) conditions.push(eq(questions.chapterId, filters.chapterId));
   if (filters.q) conditions.push(like(questions.stemPlain, `%${filters.q}%`));
   if (filters.from) conditions.push(gte(questions.createdAt, filters.from));
   if (filters.to) conditions.push(lte(questions.createdAt, filters.to));
@@ -244,6 +260,7 @@ export function createQuestion(
   input: z.infer<typeof questionCreateSchema>
 ): Question {
   assertSubject(db, input.subjectId);
+  assertNotebook(db, userId, input.notebookId);
   assertTags(db, userId, input.tagIds);
   const id = randomUUID();
   const now = Date.now();
@@ -253,9 +270,13 @@ export function createQuestion(
         id,
         userId,
         subjectId: input.subjectId,
+        notebookId: input.notebookId ?? null,
+        chapterId: input.chapterId ?? null,
         stemMd: input.stemMd,
         stemPlain: stripMarkdown(input.stemMd),
         source: input.source ?? null,
+        answerText: input.answerText ?? null,
+        answerKey: input.answerKey ?? null,
         createdAt: now,
         updatedAt: now
       })
@@ -280,6 +301,7 @@ export function updateQuestion(
     .get();
   if (!existing) throw new AppError(404, "QUESTION_NOT_FOUND", "题目不存在");
   if (input.subjectId) assertSubject(db, input.subjectId);
+  if (input.notebookId !== undefined) assertNotebook(db, userId, input.notebookId);
   if (input.tagIds) assertTags(db, userId, input.tagIds);
 
   const now = Date.now();
@@ -287,9 +309,13 @@ export function updateQuestion(
     tx.update(questions)
       .set({
         subjectId: input.subjectId ?? existing.subjectId,
+        notebookId: input.notebookId === undefined ? existing.notebookId : input.notebookId,
+        chapterId: input.chapterId === undefined ? existing.chapterId : input.chapterId,
         stemMd: input.stemMd ?? existing.stemMd,
         stemPlain: input.stemMd ? stripMarkdown(input.stemMd) : existing.stemPlain,
         source: input.source === undefined ? existing.source : input.source,
+        answerText: input.answerText === undefined ? existing.answerText : input.answerText,
+        answerKey: input.answerKey === undefined ? existing.answerKey : input.answerKey,
         updatedAt: now
       })
       .where(and(eq(questions.id, id), eq(questions.userId, userId)))

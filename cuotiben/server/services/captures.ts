@@ -15,6 +15,7 @@ import type { Db } from "../db/client";
 import {
   captures,
   jobs,
+  notebooks,
   questionAssets,
   questions,
   questionTags,
@@ -25,6 +26,7 @@ import type { OcrProvider } from "../providers/ocr";
 import { enqueueJob, type JobHandlerContext } from "../jobs/worker";
 import { AppError } from "../errors";
 import { assertSubject, assertTags, stripMarkdown } from "./questions";
+import { ensureDefaultNotebook } from "./notebooks";
 
 export type CaptureCreateInput = z.infer<typeof captureCreateSchema>;
 export type CaptureBoxesInput = z.infer<typeof captureBoxesSchema>;
@@ -34,6 +36,8 @@ function toCapture(row: typeof captures.$inferSelect): Capture {
   return {
     id: row.id,
     subjectId: row.subjectId,
+    notebookId: row.notebookId,
+    chapterId: row.chapterId,
     pageKey: row.pageKey,
     status: row.status,
     provider: row.provider,
@@ -104,6 +108,17 @@ export function listCaptures(db: Db, userId: string, limit = 30): Capture[] {
 export function createCapture(db: Db, userId: string, input: CaptureCreateInput): Capture {
   assertSubject(db, input.subjectId);
   assertPageKey(userId, input.pageKey);
+  let notebookId = input.notebookId ?? null;
+  if (notebookId) {
+    const notebook = db
+      .select()
+      .from(notebooks)
+      .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, userId)))
+      .get();
+    if (!notebook) throw new AppError(400, "NOTEBOOK_INVALID", "错题本不存在");
+  } else {
+    notebookId = ensureDefaultNotebook(db, userId, input.subjectId);
+  }
   if (input.clientKey) {
     const existing = db
       .select()
@@ -120,6 +135,8 @@ export function createCapture(db: Db, userId: string, input: CaptureCreateInput)
         id,
         userId,
         subjectId: input.subjectId,
+        notebookId,
+        chapterId: input.chapterId ?? null,
         pageKey: input.pageKey,
         status: "uploaded",
         clientKey: input.clientKey ?? null,
@@ -361,6 +378,8 @@ export async function confirmCapture(
             id: item.questionId,
             userId,
             subjectId: input.subjectId,
+            notebookId: row.notebookId,
+            chapterId: row.chapterId,
             stemMd: question.stemMd,
             stemPlain: stripMarkdown(question.stemMd),
             source: "拍题",

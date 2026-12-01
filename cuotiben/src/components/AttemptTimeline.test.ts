@@ -12,6 +12,7 @@ const attempt: Attempt = {
   result: "correct",
   durationMs: 1000,
   imageKey: null,
+  mode: null,
   note: null,
   createdAt: Date.now()
 };

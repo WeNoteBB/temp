@@ -41,7 +41,7 @@ async function loginAs(app: Awaited<ReturnType<typeof makeApp>>["app"], phone = 
   const res = await app.inject({
     method: "POST",
     url: "/api/auth/login",
-    payload: { phone, inviteCode: "FAMILY" }
+    payload: { phone, password: "123456" }
   });
   const cookie = res.cookies[0].value;
   const me = await app.inject({

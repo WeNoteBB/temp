@@ -45,12 +45,12 @@ export async function createTestApp() {
 export async function login(
   app: FastifyInstance,
   phone = "13800138000",
-  inviteCode = "FAMILY"
+  password = "123456"
 ): Promise<string> {
   const res = await app.inject({
     method: "POST",
     url: "/api/auth/login",
-    payload: { phone, inviteCode }
+    payload: { phone, password }
   });
   if (res.statusCode !== 200) throw new Error(`login failed: ${res.body}`);
   return res.cookies[0].value;

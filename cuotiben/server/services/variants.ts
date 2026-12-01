@@ -7,6 +7,7 @@ import type { Db } from "../db/client";
 import { aiUsage, questions, subjects, variants } from "../db/schema";
 import type { AiProvider } from "../providers/ai";
 import { AppError } from "../errors";
+import { createQuestion } from "./questions";
 
 type GenerateInput = z.infer<typeof variantGenerateSchema>;
 type UpdateInput = z.infer<typeof variantUpdateSchema>;
@@ -181,4 +182,19 @@ export function deleteVariant(db: Db, userId: string, id: string) {
     .set({ status: "deleted", updatedAt: Date.now() })
     .where(and(eq(variants.id, id), eq(variants.userId, userId)))
     .run();
+}
+
+export function convertVariantToQuestion(db: Db, userId: string, id: string) {
+  const variant = loadVariant(db, userId, id);
+  const original = loadQuestion(db, userId, variant.questionId);
+  return createQuestion(db, userId, {
+    subjectId: original.subjectId,
+    notebookId: original.notebookId,
+    chapterId: original.chapterId,
+    stemMd: variant.stemMd,
+    source: "AI变式",
+    answerText: variant.answerMd,
+    answerKey: null,
+    tagIds: []
+  });
 }

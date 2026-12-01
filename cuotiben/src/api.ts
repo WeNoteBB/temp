@@ -90,7 +90,16 @@ export async function uploadImage(blob: Blob, purpose: "capture" | "attempt" | "
       body: blob,
       signal: controller.signal
     });
-    if (!res.ok) throw new ApiError("UPLOAD_FAILED", "图片上传失败");
+    if (!res.ok) {
+      let message = "图片上传失败";
+      try {
+        const payload = (await res.json()) as ApiResult<unknown>;
+        if (!payload.ok) message = payload.error.message;
+      } catch {
+        // 非 JSON 响应（如 nginx 413 页面）保留默认提示
+      }
+      throw new ApiError("UPLOAD_FAILED", message);
+    }
     return presign.key;
   } catch (error) {
     if (error instanceof ApiError) throw error;

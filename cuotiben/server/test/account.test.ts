@@ -68,7 +68,7 @@ describe("account", () => {
     const relogin = await app.inject({
       method: "POST",
       url: "/api/auth/login",
-      payload: { phone: "13800138000", inviteCode: "FAMILY" }
+      payload: { phone: "13800138000", password: "123456" }
     });
     const newCookie = relogin.cookies[0].value;
     const list = await app.inject({

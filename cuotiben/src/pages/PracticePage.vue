@@ -5,7 +5,7 @@ import { api, ApiError, uploadImage } from "@/api";
 import { newId } from "@/lib/id";
 import HandwritingCanvas from "@/components/HandwritingCanvas.vue";
 import MarkdownView from "@/components/MarkdownView.vue";
-import type { Attempt, Variant } from "@shared/types";
+import type { Attempt, Question, Variant } from "@shared/types";
 
 interface CanvasExposed {
   toBlob(): Promise<Blob | null>;
@@ -23,6 +23,18 @@ const error = ref("");
 const message = ref("");
 const canvas = ref<CanvasExposed | null>(null);
 const startedAt = ref(Date.now());
+const lastResult = ref<"correct" | "wrong" | null>(null);
+const converting = ref(false);
+const convertedQuestionId = ref<string | null>(null);
+const convertError = ref("");
+
+const returnTo = computed(() => {
+  if (!variant.value) return "/";
+  if (route.query.from === "correct" && route.query.questionId) {
+    return `/questions/${String(route.query.questionId)}/correct`;
+  }
+  return `/questions/${variant.value.questionId}`;
+});
 
 async function load() {
   loading.value = true;
@@ -30,6 +42,9 @@ async function load() {
   try {
     variant.value = await api.get<Variant>(`/variants/${id.value}`);
     startedAt.value = Date.now();
+    lastResult.value = null;
+    convertedQuestionId.value = null;
+    convertError.value = "";
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "加载失败";
   } finally {
@@ -60,15 +75,32 @@ async function assess(result: "correct" | "wrong") {
       targetId: variant.value.id,
       result,
       imageKey,
+      mode: "board",
       durationMs: Date.now() - startedAt.value,
       idempotencyKey: newId()
     });
     canvas.value.clear();
-    message.value = result === "correct" ? "已记录：正确" : "已记录：错误";
+    lastResult.value = result;
+    message.value = result === "correct" ? "已记录：正确" : "已记录：错误，可以加入错题本";
   } catch (e) {
     message.value = e instanceof ApiError ? e.message : "保存失败，请重试";
   } finally {
     switching.value = false;
+  }
+}
+
+async function addToMistakes() {
+  if (!variant.value || converting.value) return;
+  converting.value = true;
+  convertError.value = "";
+  try {
+    const created = await api.post<Question>(`/variants/${variant.value.id}/convert`);
+    convertedQuestionId.value = created.id;
+    message.value = "已加入错题本";
+  } catch (e) {
+    convertError.value = e instanceof ApiError ? e.message : "加入错题本失败";
+  } finally {
+    converting.value = false;
   }
 }
 
@@ -81,9 +113,9 @@ onMounted(load);
       <router-link
         v-if="variant"
         class="btn ghost small"
-        :to="`/questions/${variant.questionId}`"
+        :to="returnTo"
       >
-        返回原题
+        {{ route.query.from === "correct" ? "返回订正" : "返回原题" }}
       </router-link>
       <h1>变式练习</h1>
       <span class="badge">AI 生成，请核对</span>
@@ -124,8 +156,35 @@ onMounted(load);
             </button>
           </template>
         </div>
+        <div v-if="lastResult === 'wrong'" class="convert-box">
+          <p class="muted small">这道变式题没做对，要不要收进错题本？</p>
+          <p v-if="convertError" class="error">{{ convertError }}</p>
+          <router-link v-if="convertedQuestionId" class="btn primary small" :to="`/questions/${convertedQuestionId}`">
+            查看新错题
+          </router-link>
+          <button
+            v-else
+            class="btn primary small"
+            type="button"
+            :disabled="converting"
+            @click="addToMistakes"
+          >
+            {{ converting ? "加入中…" : "加入错题本" }}
+          </button>
+        </div>
         <p v-if="message" class="muted small">{{ message }}</p>
       </div>
     </div>
   </section>
 </template>
+
+<style scoped>
+.convert-box {
+  margin-top: 14px;
+  padding: 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+</style>
+

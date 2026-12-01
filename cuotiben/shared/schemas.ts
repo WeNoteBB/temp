@@ -5,7 +5,7 @@ export const phoneSchema = z.string().regex(/^1[3-9]\d{9}$/, "请输入 11 位�
 
 export const loginSchema = z.object({
   phone: phoneSchema,
-  inviteCode: z.string().min(1, "请输入邀请码").max(64)
+  password: z.string().min(6, "密码至少 6 位").max(64)
 });
 
 export const tagCreateSchema = z.object({
@@ -25,12 +25,46 @@ export const tagUpdateSchema = z.object({
 
 export const questionCreateSchema = z.object({
   subjectId: z.number().int().positive(),
+  notebookId: z.string().min(1).max(80).nullish(),
+  chapterId: z.string().min(1).max(80).nullish(),
   stemMd: z.string().min(1).max(20000),
   source: z.string().max(120).nullish(),
+  answerText: z.string().max(20000).nullish(),
+  answerKey: z.string().max(500).nullish(),
   tagIds: z.array(z.string().min(1).max(80)).max(30).default([])
 });
 
 export const questionUpdateSchema = questionCreateSchema.partial();
+
+export const notebookCreateSchema = z.object({
+  title: z.string().min(1, "请输入错题本名称").max(40),
+  subjectId: z.number().int().positive(),
+  stage: z.enum(["primary", "junior", "senior", "other"]),
+  grade: z.number().int().min(1).max(12).nullish(),
+  editionId: z.string().min(1).max(80).nullish(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#2f6fed"),
+  intro: z.string().max(200).nullish()
+});
+
+export const notebookUpdateSchema = z.object({
+  title: z.string().min(1).max(40).optional(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional(),
+  intro: z.string().max(200).nullish(),
+  grade: z.number().int().min(1).max(12).nullish(),
+  editionId: z.string().min(1).max(80).nullish(),
+  sort: z.number().int().optional()
+});
+
+export const chapterCreateSchema = z.object({
+  name: z.string().min(1, "请输入章节名称").max(60),
+  parentId: z.string().min(1).max(80).nullish(),
+  curriculumNodeId: z.string().min(1).max(120).nullish()
+});
+
+export const chapterUpdateSchema = z.object({
+  name: z.string().min(1).max(60).optional(),
+  sort: z.number().int().optional()
+});
 
 const variantOptionSchema = z.object({
   label: z.string().min(1).max(10),
@@ -83,6 +117,7 @@ export const attemptCreateSchema = z.object({
   result: z.enum(["correct", "wrong"]),
   durationMs: z.number().int().min(0).max(24 * 3600 * 1000).nullish(),
   imageKey: z.string().max(500).nullish(),
+  mode: z.enum(["original", "board"]).nullish(),
   note: z.string().max(2000).nullish(),
   idempotencyKey: z.string().min(8).max(80)
 });
@@ -139,6 +174,8 @@ export const captureQuestionSchema = z.object({
 export const captureCreateSchema = z.object({
   pageKey: z.string().min(1).max(500),
   subjectId: z.number().int().positive(),
+  notebookId: z.string().min(1).max(80).nullish(),
+  chapterId: z.string().min(1).max(80).nullish(),
   clientKey: z.string().min(8).max(80).optional()
 });
 

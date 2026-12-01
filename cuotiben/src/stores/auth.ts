@@ -17,8 +17,8 @@ export const useAuthStore = defineStore("auth", {
         this.loaded = true;
       }
     },
-    async login(phone: string, inviteCode: string) {
-      this.user = await api.post<User>("/auth/login", { phone, inviteCode });
+    async login(phone: string, password: string) {
+      this.user = await api.post<User>("/auth/login", { phone, password });
       this.loaded = true;
     },
     async logout() {

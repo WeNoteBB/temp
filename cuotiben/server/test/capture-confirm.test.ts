@@ -26,7 +26,7 @@ async function makeReviewCapture() {
   const login = await app.inject({
     method: "POST",
     url: "/api/auth/login",
-    payload: { phone: "13800138000", inviteCode: "FAMILY" }
+    payload: { phone: "13800138000", password: "123456" }
   });
   const cookie = login.cookies[0].value;
   const me = await app.inject({
@@ -280,7 +280,7 @@ describe("capture confirm", () => {
     const login = await app.inject({
       method: "POST",
       url: "/api/auth/login",
-      payload: { phone: "13800138002", inviteCode: "FAMILY" }
+      payload: { phone: "13800138002", password: "123456" }
     });
     const cookie = login.cookies[0].value;
     const me = await app.inject({
