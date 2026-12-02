@@ -43,7 +43,13 @@ export const router = createRouter({
       name: "practice",
       component: () => import("@/pages/PracticePage.vue")
     },
-    { path: "/settings", name: "settings", component: () => import("@/pages/SettingsPage.vue") }
+    {
+      path: "/questions/:id/variants",
+      name: "variants",
+      component: () => import("@/pages/VariantsPage.vue")
+    },
+    { path: "/me", name: "me", component: () => import("@/pages/SettingsPage.vue") },
+    { path: "/settings", redirect: "/me" }
   ]
 });
 

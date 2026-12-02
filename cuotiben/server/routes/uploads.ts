@@ -1,18 +1,11 @@
 import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
-import { extname } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { presignSchema } from "../../shared/schemas";
 import { requireAuth } from "../auth/session";
 import { AppError } from "../errors";
 import { assertSafeKey, LocalStorageProvider } from "../providers/local-storage";
-
-function contentTypeOf(key: string) {
-  const ext = extname(key);
-  if (ext === ".png") return "image/png";
-  if (ext === ".webp") return "image/webp";
-  return "image/jpeg";
-}
+import { contentTypeFor } from "../providers/file-types";
 
 function localKey(req: { user: { id: string } }, raw: string) {
   const key = decodeURIComponent(raw);
@@ -62,6 +55,6 @@ export async function uploadRoutes(app: FastifyInstance) {
     } catch {
       return reply.code(404).send({ ok: false, error: { code: "FILE_NOT_FOUND", message: "文件不存在" } });
     }
-    return reply.type(contentTypeOf(key)).send(createReadStream(full));
+    return reply.type(contentTypeFor(key)).send(createReadStream(full));
   });
 }

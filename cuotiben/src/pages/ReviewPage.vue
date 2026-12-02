@@ -34,6 +34,7 @@ onMounted(load);
 <template>
   <section>
     <div class="page-head">
+      <router-link class="btn ghost small" to="/me">返回我的</router-link>
       <h1>复习</h1>
       <span class="badge">{{ questions.length }} 题待复习</span>
       <div class="spacer" />

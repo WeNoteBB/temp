@@ -15,6 +15,13 @@
       "when": 1795797913825,
       "tag": "0001_new_cassandra_nova",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796227947727,
+      "tag": "0002_fancy_ultimates",
+      "breakpoints": true
     }
   ]
 }

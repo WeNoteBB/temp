@@ -3,9 +3,11 @@ import { computed, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { api, ApiError } from "@/api";
 import { useAuthStore } from "@/stores/auth";
+import { useThemeStore, type ThemeMode } from "@/stores/theme";
 import type { Tag } from "@shared/types";
 
 const auth = useAuthStore();
+const theme = useThemeStore();
 const router = useRouter();
 const tags = ref<Tag[]>([]);
 const loading = ref(true);
@@ -15,6 +17,13 @@ const editName = ref("");
 const storage = ref<{ files: number; bytes: number } | null>(null);
 const exporting = ref(false);
 const deleting = ref(false);
+const loggingOut = ref(false);
+
+const THEMES: Array<{ value: ThemeMode; label: string; icon: string }> = [
+  { value: "system", label: "跟随系统", icon: "◐" },
+  { value: "light", label: "浅色", icon: "☀" },
+  { value: "dark", label: "深色", icon: "☾" }
+];
 
 const DIMENSIONS: Array<{ value: Tag["dimension"]; label: string }> = [
   { value: "grade", label: "年级" },
@@ -71,13 +80,26 @@ async function exportData() {
   }
 }
 
+async function logout() {
+  loggingOut.value = true;
+  error.value = "";
+  try {
+    await auth.logout();
+    await router.replace("/login");
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : "退出失败";
+  } finally {
+    loggingOut.value = false;
+  }
+}
+
 async function deleteAccount() {
   if (!window.confirm("注销会永久删除所有错题、订正记录和图片，确定继续？")) return;
   if (!window.confirm("此操作不可恢复，确认注销？")) return;
   deleting.value = true;
   error.value = "";
   try {
-    await api.del("/api/account");
+    await api.del("/account");
     auth.user = null;
     await router.replace("/login");
   } catch (e) {
@@ -187,10 +209,53 @@ onMounted(async () => {
 <template>
   <section>
     <div class="page-head">
-      <h1>设置</h1>
+      <h1>我的</h1>
+      <span class="badge">{{ auth.user?.phone }}</span>
     </div>
 
     <p v-if="error" class="error">{{ error }}</p>
+
+    <div class="pane settings-section">
+      <h2>外观</h2>
+      <div class="theme-switch">
+        <button
+          v-for="item in THEMES"
+          :key="item.value"
+          type="button"
+          :class="{ active: theme.mode === item.value }"
+          @click="theme.setMode(item.value)"
+        >
+          {{ item.icon }} {{ item.label }}
+        </button>
+      </div>
+      <p class="muted small" style="margin: 10px 0 0">
+        当前显示：{{ theme.resolved === "dark" ? "深色" : "浅色" }}。跟随系统会自动响应设备设置。
+      </p>
+    </div>
+
+    <div class="pane settings-section">
+      <h2>学习</h2>
+      <div class="entry-list">
+        <router-link class="entry-row" to="/captures">
+          <span class="entry-icon">拍</span>
+          <span>拍题记录</span>
+          <span class="spacer" />
+          <span class="muted small">›</span>
+        </router-link>
+        <router-link class="entry-row" to="/review">
+          <span class="entry-icon">复</span>
+          <span>复习</span>
+          <span class="spacer" />
+          <span class="muted small">›</span>
+        </router-link>
+        <router-link class="entry-row" to="/stats">
+          <span class="entry-icon">统</span>
+          <span>统计</span>
+          <span class="spacer" />
+          <span class="muted small">›</span>
+        </router-link>
+      </div>
+    </div>
 
     <div class="pane settings-section">
       <h2>账号</h2>
@@ -209,6 +274,9 @@ onMounted(async () => {
       <div class="form-actions" style="margin-top: 12px">
         <button class="btn" type="button" :disabled="exporting" @click="exportData">
           {{ exporting ? "导出中…" : "导出数据" }}
+        </button>
+        <button class="btn" type="button" :disabled="loggingOut" @click="logout">
+          {{ loggingOut ? "退出中…" : "退出登录" }}
         </button>
         <button class="btn danger" type="button" :disabled="deleting" @click="deleteAccount">
           {{ deleting ? "注销中…" : "注销账号" }}

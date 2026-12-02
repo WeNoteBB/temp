@@ -9,6 +9,8 @@ test("生成变式题并完成练习", async ({ page }) => {
   await page.getByRole("button", { name: "保存" }).click();
   await expect(page).toHaveURL(/\/questions\/.+/);
 
+  await page.getByRole("link", { name: "进入练习" }).click();
+  await expect(page).toHaveURL(/\/questions\/.+\/variants$/);
   await page.getByRole("button", { name: "AI 生成变式题" }).click();
   await expect(page.locator(".variant-card")).toHaveCount(2);
 

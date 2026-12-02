@@ -3,6 +3,20 @@ export type TagDimension = "grade" | "unit" | "type" | "error_reason" | "difficu
 export type AttemptResult = "correct" | "wrong";
 export type TargetType = "question" | "variant";
 export type BBox = [number, number, number, number];
+export type QuestionType = "choice" | "fill" | "subjective";
+export type GradeSource = "manual" | "auto" | "ai";
+
+export interface QuestionOption {
+  label: string;
+  textMd: string;
+}
+
+export interface AiGrade {
+  result: "correct" | "wrong" | "partial";
+  feedback: string;
+  model?: string;
+  createdAt: number;
+}
 
 export interface User {
   id: string;
@@ -48,6 +62,11 @@ export interface Attempt {
   durationMs: number | null;
   imageKey: string | null;
   note: string | null;
+  answerText: string | null;
+  audioKey: string | null;
+  transcript: string | null;
+  gradeSource: GradeSource;
+  aiFeedback: string | null;
   createdAt: number;
 }
 
@@ -64,6 +83,18 @@ export interface Question {
   pageNo: number | null;
   pageBbox: BBox | null;
   thumbKey: string | null;
+  questionType: QuestionType;
+  options: QuestionOption[] | null;
+  blankCount: number;
+  answerKey: string | null;
+  answerImageKey: string | null;
+  grade: number | null;
+  term: number | null;
+  unitName: string | null;
+  retellMd: string | null;
+  summaryMd: string | null;
+  retellAudioKey: string | null;
+  aiGrade: AiGrade | null;
   status: "active" | "archived" | "deleted";
   createdAt: number;
   updatedAt: number;
@@ -140,7 +171,10 @@ export interface CaptureQuestion {
   no?: string;
   bbox: BBox;
   stemMd: string;
-  options?: Array<{ label: string; textMd: string }>;
+  questionType?: QuestionType;
+  options?: QuestionOption[];
+  blankCount?: number;
+  answerKey?: string;
   subquestions?: Array<{ no: string; stemMd: string; bbox?: BBox }>;
   figures?: Array<{ bbox: BBox; kind: "figure" | "table" }>;
   confidence: number;

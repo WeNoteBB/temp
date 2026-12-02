@@ -28,9 +28,11 @@ test("拍整页 → Mock 切题 → 调整 → 批量入库", async ({ page }) =
   await expect(page.locator(".capture-question")).toHaveCount(3, { timeout: 15_000 });
   await page.locator(".capture-question").nth(2).getByRole("button", { name: "删除" }).click();
   await page.locator(".capture-question textarea").first().fill("E2E 拍题入库题干");
-  const tagOption = page.locator(".capture-toolbar .tag-option").first();
-  const tagName = (await tagOption.innerText()).trim();
+  await page.locator(".capture-toolbar .tag-trigger").click();
+  const tagOption = page.locator(".modal .tag-option").first();
+  const tagName = (await tagOption.innerText()).trim().replace(/^✓\s*/, "");
   await tagOption.click();
+  await page.getByRole("button", { name: "完成" }).click();
 
   await page.getByRole("button", { name: "批量入库" }).click();
   await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });

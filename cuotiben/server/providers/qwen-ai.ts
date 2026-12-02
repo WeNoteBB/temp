@@ -1,6 +1,14 @@
 import OpenAI from "openai";
 import { variantDraftListSchema } from "../../shared/schemas";
-import type { AiInput, AiProvider, TutorInput, TutorResult, VariantGeneration } from "./ai";
+import type {
+  AiInput,
+  AiProvider,
+  GradeInput,
+  GradeResult,
+  TutorInput,
+  TutorResult,
+  VariantGeneration
+} from "./ai";
 
 function buildPrompt(input: AiInput) {
   const tags = input.question.tags.map((tag) => tag.name).join("、") || "无";
@@ -37,6 +45,22 @@ export interface QwenAiOptions {
   timeoutMs?: number;
 }
 
+function buildGradePrompt(input: GradeInput) {
+  const options = input.question.options?.length
+    ? `\n选项：${input.question.options.map((item) => `${item.label}. ${item.textMd}`).join("\n")}`
+    : "";
+  const answerKey = input.question.answerKey ? `\n参考答案：${input.question.answerKey}` : "";
+  return `你是严谨的 K12 ${input.subjectName}老师，请批改学生的答案。
+题型：${input.question.questionType}
+题目：${input.question.stemMd}${options}${answerKey}
+学生答案：${input.answerText || "见随附手写图片"}${input.question.answerKey ? "" : "\n（没有参考答案，请自行判断）"}
+
+要求：
+- 判断学生答案是否正确，result 只能是 correct / wrong / partial。
+- feedback 用中文，先给结论，再指出错因或下一步提示，不超过 300 字。
+- 只输出 JSON 对象，不要 Markdown 代码块：{"result":"correct","feedback":"..."}`;
+}
+
 export class QwenAiProvider implements AiProvider {
   private readonly client: OpenAI;
 
@@ -67,6 +91,45 @@ export class QwenAiProvider implements AiProvider {
     const usage = completion.usage;
     return {
       variants: parsed.data.variants,
+      usage: usage
+        ? {
+            model: this.options.model,
+            inputTokens: usage.prompt_tokens ?? 0,
+            outputTokens: usage.completion_tokens ?? 0
+          }
+        : undefined
+    };
+  }
+
+  async gradeAnswer(input: GradeInput): Promise<GradeResult> {
+    const content: Array<Record<string, unknown>> = [{ type: "text", text: buildGradePrompt(input) }];
+    if (input.image) {
+      content.push({
+        type: "image_url",
+        image_url: {
+          url: `data:${input.image.mimeType};base64,${input.image.data.toString("base64")}`
+        }
+      });
+    }
+    const completion = await this.client.chat.completions.create({
+      model: this.options.model,
+      messages: [{ role: "user", content: content as never }],
+      temperature: 0,
+      max_tokens: 1024
+    });
+    const text = completion.choices[0]?.message?.content;
+    if (typeof text !== "string" || !text.trim()) {
+      throw new Error("Qwen 批改返回为空");
+    }
+    const parsed = parseJson(text) as { result?: unknown; feedback?: unknown };
+    const result =
+      parsed.result === "correct" || parsed.result === "wrong" || parsed.result === "partial"
+        ? parsed.result
+        : "partial";
+    const usage = completion.usage;
+    return {
+      result,
+      feedback: typeof parsed.feedback === "string" ? parsed.feedback : text.trim(),
       usage: usage
         ? {
             model: this.options.model,

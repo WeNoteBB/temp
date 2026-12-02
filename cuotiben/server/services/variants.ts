@@ -97,6 +97,8 @@ export async function generateVariants(
   const subject = db.select().from(subjects).where(eq(subjects.id, questionRow.subjectId)).get();
   const question = {
     ...questionRow,
+    options: questionRow.optionsJson ?? null,
+    aiGrade: questionRow.lastAiGradeJson ?? null,
     tags: [],
     assets: [],
     attemptCount: 0,

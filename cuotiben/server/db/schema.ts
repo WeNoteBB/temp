@@ -1,5 +1,5 @@
 import { sqliteTable, text, integer, primaryKey, index, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { BBox } from "../../shared/types";
+import type { AiGrade, BBox, QuestionOption } from "../../shared/types";
 
 const now = () => Date.now();
 
@@ -72,13 +72,28 @@ export const questions = sqliteTable(
     pageNo: integer("page_no"),
     pageBbox: text("page_bbox", { mode: "json" }).$type<BBox | null>(),
     thumbKey: text("thumb_key"),
+    questionType: text("question_type", { enum: ["choice", "fill", "subjective"] })
+      .notNull()
+      .default("subjective"),
+    optionsJson: text("options_json", { mode: "json" }).$type<QuestionOption[] | null>(),
+    blankCount: integer("blank_count").notNull().default(0),
+    answerKey: text("answer_key"),
+    answerImageKey: text("answer_image_key"),
+    grade: integer("grade"),
+    term: integer("term"),
+    unitName: text("unit_name"),
+    retellMd: text("retell_md"),
+    summaryMd: text("summary_md"),
+    retellAudioKey: text("retell_audio_key"),
+    lastAiGradeJson: text("last_ai_grade_json", { mode: "json" }).$type<AiGrade | null>(),
     status: text("status", { enum: ["active", "archived", "deleted"] }).notNull().default("active"),
     createdAt: integer("created_at").notNull().$defaultFn(now),
     updatedAt: integer("updated_at").notNull().$defaultFn(now)
   },
   (t) => [
     index("questions_user_subject_idx").on(t.userId, t.subjectId, t.status, t.createdAt),
-    index("questions_user_created_idx").on(t.userId, t.createdAt)
+    index("questions_user_created_idx").on(t.userId, t.createdAt),
+    index("questions_user_curriculum_idx").on(t.userId, t.grade, t.term, t.status)
   ]
 );
 
@@ -117,6 +132,13 @@ export const attempts = sqliteTable(
     durationMs: integer("duration_ms"),
     imageKey: text("image_key"),
     note: text("note"),
+    answerText: text("answer_text"),
+    audioKey: text("audio_key"),
+    transcript: text("transcript"),
+    gradeSource: text("grade_source", { enum: ["manual", "auto", "ai"] })
+      .notNull()
+      .default("manual"),
+    aiFeedback: text("ai_feedback"),
     idempotencyKey: text("idempotency_key").notNull().unique(),
     createdAt: integer("created_at").notNull().$defaultFn(now)
   },

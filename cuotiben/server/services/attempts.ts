@@ -15,7 +15,7 @@ function assertTarget(db: Db, userId: string, targetType: "question" | "variant"
       .where(and(eq(questions.id, targetId), eq(questions.userId, userId), eq(questions.status, "active")))
       .get();
     if (!row) throw new AppError(404, "TARGET_NOT_FOUND", "题目不存在");
-    return;
+    return row;
   }
   const row = db
     .select()
@@ -23,6 +23,28 @@ function assertTarget(db: Db, userId: string, targetType: "question" | "variant"
     .where(and(eq(variants.id, targetId), eq(variants.userId, userId), eq(variants.status, "saved")))
     .get();
   if (!row) throw new AppError(404, "TARGET_NOT_FOUND", "变式题不存在");
+  return null;
+}
+
+function normalizeAnswer(value: string) {
+  return value.replace(/\s+/g, "").toLowerCase();
+}
+
+function autoGrade(
+  question: typeof questions.$inferSelect,
+  answerText: string
+): "correct" | "wrong" | null {
+  if (!question.answerKey) return null;
+  if (question.questionType === "choice") {
+    return normalizeAnswer(question.answerKey) === normalizeAnswer(answerText) ? "correct" : "wrong";
+  }
+  if (question.questionType === "fill") {
+    const expected = question.answerKey.split("||").map(normalizeAnswer);
+    const actual = answerText.split("||").map(normalizeAnswer);
+    if (actual.length !== expected.length) return "wrong";
+    return expected.every((value, index) => value === actual[index]) ? "correct" : "wrong";
+  }
+  return null;
 }
 
 export function createAttempt(
@@ -30,12 +52,16 @@ export function createAttempt(
   userId: string,
   input: z.infer<typeof attemptCreateSchema>
 ): Attempt {
-  assertTarget(db, userId, input.targetType, input.targetId);
+  const target = assertTarget(db, userId, input.targetType, input.targetId);
   const existing = db.select().from(attempts).where(eq(attempts.idempotencyKey, input.idempotencyKey)).get();
   if (existing) {
     if (existing.userId !== userId) throw new AppError(409, "IDEMPOTENCY_CONFLICT", "提交冲突");
     return existing as Attempt;
   }
+  const auto =
+    input.targetType === "question" && input.answerText
+      ? autoGrade(target as typeof questions.$inferSelect, input.answerText)
+      : null;
   const id = randomUUID();
   db.insert(attempts)
     .values({
@@ -43,10 +69,15 @@ export function createAttempt(
       userId,
       targetType: input.targetType,
       targetId: input.targetId,
-      result: input.result,
+      result: auto ?? input.result,
       durationMs: input.durationMs ?? null,
       imageKey: input.imageKey ?? null,
       note: input.note ?? null,
+      answerText: input.answerText ?? null,
+      audioKey: input.audioKey ?? null,
+      transcript: input.transcript ?? null,
+      gradeSource: auto ? "auto" : (input.gradeSource ?? "manual"),
+      aiFeedback: input.aiFeedback ?? null,
       idempotencyKey: input.idempotencyKey,
       createdAt: Date.now()
     })
