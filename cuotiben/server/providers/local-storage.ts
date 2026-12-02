@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import type { PresignInput, PresignResult, StorageProvider } from "./storage";
-import { extensionFor } from "./file-types";
 
 export function assertSafeKey(uploadDir: string, key: string) {
   if (!key || key.includes("..") || key.startsWith("/")) throw new Error("非法文件路径");
@@ -15,7 +14,8 @@ export class LocalStorageProvider implements StorageProvider {
   constructor(private readonly uploadDir: string) {}
 
   async presignPut(input: PresignInput): Promise<PresignResult> {
-    const ext = extensionFor(input.contentType);
+    const ext =
+      input.contentType === "image/png" ? "png" : input.contentType === "image/webp" ? "webp" : "jpg";
     const key = `u/${input.userId}/${input.purpose}/${randomUUID()}.${ext}`;
     return {
       key,

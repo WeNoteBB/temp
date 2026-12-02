@@ -15,6 +15,7 @@ import type { Db } from "../db/client";
 import {
   captures,
   jobs,
+  notebooks,
   questionAssets,
   questions,
   questionTags,
@@ -25,6 +26,7 @@ import type { OcrProvider } from "../providers/ocr";
 import { enqueueJob, type JobHandlerContext } from "../jobs/worker";
 import { AppError } from "../errors";
 import { assertSubject, assertTags, stripMarkdown } from "./questions";
+import { ensureDefaultNotebook } from "./notebooks";
 
 export type CaptureCreateInput = z.infer<typeof captureCreateSchema>;
 export type CaptureBoxesInput = z.infer<typeof captureBoxesSchema>;
@@ -34,6 +36,8 @@ function toCapture(row: typeof captures.$inferSelect): Capture {
   return {
     id: row.id,
     subjectId: row.subjectId,
+    notebookId: row.notebookId,
+    chapterId: row.chapterId,
     pageKey: row.pageKey,
     status: row.status,
     provider: row.provider,
@@ -72,22 +76,6 @@ function hasActiveJob(db: Pick<Db, "select">, captureId: string) {
   );
 }
 
-function inferQuestionType(question: CaptureQuestion): {
-  questionType: "choice" | "fill" | "subjective";
-  blankCount: number;
-} {
-  if (question.questionType) {
-    return {
-      questionType: question.questionType,
-      blankCount: question.questionType === "fill" ? Math.max(1, question.blankCount ?? 1) : 0
-    };
-  }
-  if (question.options?.length) return { questionType: "choice", blankCount: 0 };
-  const blanks = question.stemMd.match(/_{2,}|（\s*）|\(\s*\)/g)?.length ?? 0;
-  if (blanks > 0) return { questionType: "fill", blankCount: Math.min(20, blanks) };
-  return { questionType: "subjective", blankCount: 0 };
-}
-
 function clampQuestion(question: CaptureQuestion): CaptureQuestion {
   return {
     ...question,
@@ -120,6 +108,17 @@ export function listCaptures(db: Db, userId: string, limit = 30): Capture[] {
 export function createCapture(db: Db, userId: string, input: CaptureCreateInput): Capture {
   assertSubject(db, input.subjectId);
   assertPageKey(userId, input.pageKey);
+  let notebookId = input.notebookId ?? null;
+  if (notebookId) {
+    const notebook = db
+      .select()
+      .from(notebooks)
+      .where(and(eq(notebooks.id, notebookId), eq(notebooks.userId, userId)))
+      .get();
+    if (!notebook) throw new AppError(400, "NOTEBOOK_INVALID", "错题本不存在");
+  } else {
+    notebookId = ensureDefaultNotebook(db, userId, input.subjectId);
+  }
   if (input.clientKey) {
     const existing = db
       .select()
@@ -136,6 +135,8 @@ export function createCapture(db: Db, userId: string, input: CaptureCreateInput)
         id,
         userId,
         subjectId: input.subjectId,
+        notebookId,
+        chapterId: input.chapterId ?? null,
         pageKey: input.pageKey,
         status: "uploaded",
         clientKey: input.clientKey ?? null,
@@ -372,25 +373,19 @@ export async function confirmCapture(
 
       prepared.forEach((question, index) => {
         const item = created[index];
-        const inferred = inferQuestionType(question);
         tx.insert(questions)
           .values({
             id: item.questionId,
             userId,
             subjectId: input.subjectId,
+            notebookId: row.notebookId,
+            chapterId: row.chapterId,
             stemMd: question.stemMd,
             stemPlain: stripMarkdown(question.stemMd),
             source: "拍题",
             captureId: id,
             pageBbox: question.bbox,
             thumbKey: item.thumbKey,
-            questionType: inferred.questionType,
-            optionsJson: question.options?.length ? question.options : null,
-            blankCount: inferred.blankCount,
-            answerKey: question.answerKey?.trim() || null,
-            grade: input.grade ?? null,
-            term: input.term ?? null,
-            unitName: input.unitName ?? null,
             createdAt: now,
             updatedAt: now
           })

@@ -114,7 +114,7 @@ npm run dev:web -- --host 0.0.0.0
 ipconfig getifaddr en0
 ```
 
-Pad 打开 `http://<Mac的IP>:5173`，邀请码用 `.env` 里的 `DEV_INVITE_CODE`（默认 `FAMILY`）。
+Pad 打开 `http://<Mac的IP>:5173`，手机号 + 至少 6 位密码登录（首次登录自动注册）。
 
 局域网 HTTP 下可以登录、拍题、手写，但 **不能安装 PWA**（Service Worker 要求 HTTPS 或 localhost）；正式使用请走上面的 HTTPS 部署。
 
@@ -237,7 +237,7 @@ curl -I http://127.0.0.1:8080/
 curl http://8.138.161.122:8080/healthz
 ```
 
-Pad 打开 `http://8.138.161.122:8080`，邀请码默认 `FAMILY`。HTTP 下 PWA 不能安装，但登录、拍题、手写、AI 都能用；Cookie 在公网明文传输，验收后尽快上 HTTPS，并把 `COOKIE_SECURE` 改回 `true`。
+Pad 打开 `http://8.138.161.122:8080`，用手机号 + 至少 6 位密码登录。HTTP 下 PWA 不能安装，但登录、拍题、手写、AI 都能用；Cookie 在公网明文传输，验收后尽快上 HTTPS，并把 `COOKIE_SECURE` 改回 `true`。
 
 ### 已知坑
 

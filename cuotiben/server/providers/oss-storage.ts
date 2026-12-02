@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import OSS from "ali-oss";
 import type { PresignInput, PresignResult, StorageProvider } from "./storage";
-import { extensionFor } from "./file-types";
 
 export interface OssOptions {
   region: string;
@@ -19,7 +18,8 @@ export class OssStorageProvider implements StorageProvider {
   }
 
   async presignPut(input: PresignInput): Promise<PresignResult> {
-    const ext = extensionFor(input.contentType);
+    const ext =
+      input.contentType === "image/png" ? "png" : input.contentType === "image/webp" ? "webp" : "jpg";
     const key = `u/${input.userId}/${input.purpose}/${randomUUID()}.${ext}`;
     const url = this.client.signatureUrl(key, {
       method: "PUT",

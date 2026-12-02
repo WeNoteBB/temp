@@ -1,12 +1,17 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { useRoute } from "vue-router";
-import { useThemeStore } from "@/stores/theme";
+import { useRoute, useRouter } from "vue-router";
+import { useAuthStore } from "@/stores/auth";
 
 const route = useRoute();
-const theme = useThemeStore();
+const router = useRouter();
+const auth = useAuthStore();
 const isPublic = computed(() => route.meta.public === true);
-const themeIcon = computed(() => (theme.resolved === "dark" ? "☾" : "☀"));
+
+async function logout() {
+  await auth.logout();
+  router.push("/login");
+}
 </script>
 
 <template>
@@ -15,18 +20,15 @@ const themeIcon = computed(() => (theme.resolved === "dark" ? "☾" : "☀"));
     <header class="topbar">
       <router-link class="brand" to="/">错题本</router-link>
       <nav class="main-nav">
-        <router-link to="/">错题</router-link>
-        <router-link to="/me">我的</router-link>
+        <router-link to="/">错题本</router-link>
+        <router-link to="/captures/new">拍题</router-link>
+        <router-link to="/review">复习</router-link>
+        <router-link to="/stats">统计</router-link>
+        <router-link to="/settings">设置</router-link>
       </nav>
       <div class="user-box">
-        <button
-          class="btn ghost small icon-btn"
-          type="button"
-          :aria-label="`切换主题，当前${theme.resolved === 'dark' ? '深色' : '浅色'}`"
-          @click="theme.cycle"
-        >
-          {{ themeIcon }}
-        </button>
+        <span>{{ auth.user?.phone }}</span>
+        <button class="btn ghost small" type="button" @click="logout">退出</button>
       </div>
     </header>
     <main class="page">

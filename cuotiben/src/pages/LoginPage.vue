@@ -9,7 +9,7 @@ const route = useRoute();
 const router = useRouter();
 
 const phone = ref("");
-const inviteCode = ref(import.meta.env.DEV ? "FAMILY" : "");
+const password = ref("");
 const loading = ref(false);
 const error = ref("");
 
@@ -20,9 +20,17 @@ function safeNext() {
 
 async function submit() {
   error.value = "";
+  if (!/^1[3-9]\d{9}$/.test(phone.value.trim())) {
+    error.value = "请输入 11 位手机号";
+    return;
+  }
+  if (password.value.length < 6) {
+    error.value = "密码至少 6 位";
+    return;
+  }
   loading.value = true;
   try {
-    await auth.login(phone.value.trim(), inviteCode.value.trim());
+    await auth.login(phone.value.trim(), password.value);
     router.replace(safeNext());
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "登录失败，请稍后再试";
@@ -42,14 +50,20 @@ async function submit() {
         <input v-model="phone" inputmode="numeric" maxlength="11" placeholder="11 位手机号" autocomplete="tel" />
       </label>
       <label class="field">
-        <span>家庭邀请码</span>
-        <input v-model="inviteCode" placeholder="例如 FAMILY" autocomplete="off" />
+        <span>密码</span>
+        <input
+          v-model="password"
+          type="password"
+          maxlength="64"
+          placeholder="至少 6 位"
+          autocomplete="off"
+        />
       </label>
       <p v-if="error" class="error">{{ error }}</p>
       <button class="btn primary block" type="submit" :disabled="loading">
         {{ loading ? "登录中…" : "进入错题本" }}
       </button>
-      <p class="muted small">自用阶段用家庭邀请码登录，不发短信。</p>
+      <p class="muted small">首次登录会自动创建账号，请记住密码；不发送短信。</p>
     </form>
   </div>
 </template>

@@ -14,6 +14,7 @@ import { attemptRoutes } from "./routes/attempts";
 import { statsRoutes } from "./routes/stats";
 import { uploadRoutes } from "./routes/uploads";
 import { captureRoutes } from "./routes/captures";
+import { notebookRoutes } from "./routes/notebooks";
 import { accountRoutes } from "./routes/account";
 import { variantRoutes } from "./routes/variants";
 import { reviewRoutes } from "./routes/review";
@@ -44,13 +45,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.addContentTypeParser(/^image\//, { parseAs: "buffer" }, (_req, body, done) => {
     done(null, body);
   });
-  app.addContentTypeParser(/^audio\//, { parseAs: "buffer" }, (_req, body, done) => {
-    done(null, body);
-  });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof AppError) {
       return reply.code(err.status).send({ ok: false, error: { code: err.code, message: err.message } });
+    }
+    if ((err as { code?: string }).code === "FST_ERR_CTP_BODY_TOO_LARGE") {
+      return reply
+        .code(413)
+        .send({ ok: false, error: { code: "PAYLOAD_TOO_LARGE", message: "图片太大，请压缩后重试" } });
     }
     app.log.error(err);
     return reply
@@ -65,6 +68,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(attemptRoutes);
   await app.register(statsRoutes);
   await app.register(captureRoutes);
+  await app.register(notebookRoutes);
   await app.register(uploadRoutes);
   await app.register(accountRoutes);
   await app.register(variantRoutes);

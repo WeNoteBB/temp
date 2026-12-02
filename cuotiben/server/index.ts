@@ -5,6 +5,8 @@ import { loadConfig } from "./config";
 import { openDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import { seed } from "./db/seed";
+import { seedCurriculum } from "./db/seed-curriculum";
+import { migrateNotebookAssignments } from "./db/data-migrations";
 import { createStorageProvider } from "./providers/storage-factory";
 import { startWorker } from "./jobs/worker";
 import { createOcrProvider } from "./providers/ocr";
@@ -18,6 +20,8 @@ mkdirSync(config.uploadDir, { recursive: true });
 const { db } = openDb(config.databasePath);
 runMigrations(db);
 seed(db, config.devInviteCode);
+seedCurriculum(db);
+migrateNotebookAssignments(db);
 
 const storage = createStorageProvider(config);
 const ocr = createOcrProvider(config);

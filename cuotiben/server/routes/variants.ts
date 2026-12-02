@@ -6,6 +6,7 @@ import {
 import { requireAuth } from "../auth/session";
 import { rateLimitPreHandler } from "../auth/rate-limit";
 import {
+  convertVariantToQuestion,
   deleteVariant,
   generateVariants,
   getVariant,
@@ -57,6 +58,11 @@ export async function variantRoutes(app: FastifyInstance) {
     }
     const { id } = req.params as { id: string };
     return { ok: true, data: updateVariant(app.db, req.user.id, id, parsed.data) };
+  });
+
+  app.post("/api/variants/:id/convert", { preHandler: requireAuth }, async (req) => {
+    const { id } = req.params as { id: string };
+    return { ok: true, data: convertVariantToQuestion(app.db, req.user.id, id) };
   });
 
   app.delete("/api/variants/:id", { preHandler: requireAuth }, async (req) => {

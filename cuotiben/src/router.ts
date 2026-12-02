@@ -10,12 +10,18 @@ export const router = createRouter({
       component: () => import("@/pages/LoginPage.vue"),
       meta: { public: true }
     },
-    { path: "/", name: "questions", component: () => import("@/pages/QuestionListPage.vue") },
+    { path: "/", name: "notebooks", component: () => import("@/pages/NotebookHomePage.vue") },
     {
-      path: "/questions/new",
-      name: "question-new",
-      component: () => import("@/pages/QuestionNewPage.vue")
+      path: "/notebooks/new",
+      name: "notebook-new",
+      component: () => import("@/pages/NotebookNewPage.vue")
     },
+    {
+      path: "/notebooks/:id",
+      name: "notebook-detail",
+      component: () => import("@/pages/NotebookDetailPage.vue")
+    },
+    { path: "/questions", redirect: "/" },
     {
       path: "/captures",
       name: "captures",
@@ -36,6 +42,11 @@ export const router = createRouter({
       name: "question-detail",
       component: () => import("@/pages/QuestionDetailPage.vue")
     },
+    {
+      path: "/questions/:id/correct",
+      name: "question-correct",
+      component: () => import("@/pages/QuestionCorrectPage.vue")
+    },
     { path: "/stats", name: "stats", component: () => import("@/pages/StatsPage.vue") },
     { path: "/review", name: "review", component: () => import("@/pages/ReviewPage.vue") },
     {
@@ -43,13 +54,7 @@ export const router = createRouter({
       name: "practice",
       component: () => import("@/pages/PracticePage.vue")
     },
-    {
-      path: "/questions/:id/variants",
-      name: "variants",
-      component: () => import("@/pages/VariantsPage.vue")
-    },
-    { path: "/me", name: "me", component: () => import("@/pages/SettingsPage.vue") },
-    { path: "/settings", redirect: "/me" }
+    { path: "/settings", name: "settings", component: () => import("@/pages/SettingsPage.vue") }
   ]
 });
 

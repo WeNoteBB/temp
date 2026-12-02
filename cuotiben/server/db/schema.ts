@@ -1,5 +1,5 @@
 import { sqliteTable, text, integer, primaryKey, index, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { AiGrade, BBox, QuestionOption } from "../../shared/types";
+import type { BBox } from "../../shared/types";
 
 const now = () => Date.now();
 
@@ -8,6 +8,7 @@ export const users = sqliteTable("users", {
   phone: text("phone").notNull().unique(),
   role: text("role", { enum: ["student", "parent", "admin"] }).notNull().default("student"),
   status: text("status", { enum: ["active", "disabled"] }).notNull().default("active"),
+  passwordHash: text("password_hash"),
   createdAt: integer("created_at").notNull().$defaultFn(now),
   updatedAt: integer("updated_at").notNull().$defaultFn(now)
 });
@@ -41,6 +42,82 @@ export const subjects = sqliteTable("subjects", {
   sort: integer("sort").notNull().default(0)
 });
 
+export const curriculumEditions = sqliteTable(
+  "curriculum_editions",
+  {
+    id: text("id").primaryKey(),
+    code: text("code").notNull().unique(),
+    name: text("name").notNull(),
+    subjectCode: text("subject_code", { enum: ["chinese", "math", "english"] }).notNull(),
+    stage: text("stage", { enum: ["primary", "junior", "senior"] }).notNull(),
+    publisher: text("publisher"),
+    source: text("source"),
+    sort: integer("sort").notNull().default(0),
+    createdAt: integer("created_at").notNull().$defaultFn(now)
+  },
+  (t) => [index("curriculum_editions_lookup_idx").on(t.stage, t.subjectCode, t.sort)]
+);
+
+export const curriculumVolumes = sqliteTable(
+  "curriculum_volumes",
+  {
+    id: text("id").primaryKey(),
+    editionId: text("edition_id").notNull(),
+    grade: integer("grade").notNull(),
+    volume: text("volume", { enum: ["上册", "下册", "全一册"] }).notNull(),
+    title: text("title").notNull(),
+    sort: integer("sort").notNull().default(0)
+  },
+  (t) => [index("curriculum_volumes_edition_idx").on(t.editionId, t.grade, t.sort)]
+);
+
+export const curriculumNodes = sqliteTable(
+  "curriculum_nodes",
+  {
+    id: text("id").primaryKey(),
+    volumeId: text("volume_id").notNull(),
+    parentId: text("parent_id"),
+    kind: text("kind", { enum: ["unit", "lesson", "section"] }).notNull(),
+    name: text("name").notNull(),
+    sort: integer("sort").notNull().default(0)
+  },
+  (t) => [index("curriculum_nodes_volume_idx").on(t.volumeId, t.parentId, t.sort)]
+);
+
+export const notebooks = sqliteTable(
+  "notebooks",
+  {
+    id: text("id").primaryKey(),
+    userId: text("user_id").notNull(),
+    title: text("title").notNull(),
+    subjectId: integer("subject_id").notNull(),
+    stage: text("stage", { enum: ["primary", "junior", "senior", "other"] }).notNull().default("other"),
+    grade: integer("grade"),
+    editionId: text("edition_id"),
+    color: text("color").notNull().default("#2f6fed"),
+    intro: text("intro"),
+    sort: integer("sort").notNull().default(0),
+    createdAt: integer("created_at").notNull().$defaultFn(now),
+    updatedAt: integer("updated_at").notNull().$defaultFn(now)
+  },
+  (t) => [index("notebooks_user_idx").on(t.userId, t.sort, t.createdAt)]
+);
+
+export const notebookChapters = sqliteTable(
+  "notebook_chapters",
+  {
+    id: text("id").primaryKey(),
+    notebookId: text("notebook_id").notNull(),
+    parentId: text("parent_id"),
+    curriculumNodeId: text("curriculum_node_id"),
+    name: text("name").notNull(),
+    sort: integer("sort").notNull().default(0),
+    createdAt: integer("created_at").notNull().$defaultFn(now)
+  },
+  (t) => [index("notebook_chapters_notebook_idx").on(t.notebookId, t.parentId, t.sort)]
+);
+
+
 export const tags = sqliteTable(
   "tags",
   {
@@ -65,6 +142,8 @@ export const questions = sqliteTable(
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
     subjectId: integer("subject_id").notNull(),
+    notebookId: text("notebook_id"),
+    chapterId: text("chapter_id"),
     stemMd: text("stem_md").notNull(),
     stemPlain: text("stem_plain").notNull(),
     source: text("source"),
@@ -72,28 +151,16 @@ export const questions = sqliteTable(
     pageNo: integer("page_no"),
     pageBbox: text("page_bbox", { mode: "json" }).$type<BBox | null>(),
     thumbKey: text("thumb_key"),
-    questionType: text("question_type", { enum: ["choice", "fill", "subjective"] })
-      .notNull()
-      .default("subjective"),
-    optionsJson: text("options_json", { mode: "json" }).$type<QuestionOption[] | null>(),
-    blankCount: integer("blank_count").notNull().default(0),
+    originalKey: text("original_key"),
     answerKey: text("answer_key"),
-    answerImageKey: text("answer_image_key"),
-    grade: integer("grade"),
-    term: integer("term"),
-    unitName: text("unit_name"),
-    retellMd: text("retell_md"),
-    summaryMd: text("summary_md"),
-    retellAudioKey: text("retell_audio_key"),
-    lastAiGradeJson: text("last_ai_grade_json", { mode: "json" }).$type<AiGrade | null>(),
+    answerText: text("answer_text"),
     status: text("status", { enum: ["active", "archived", "deleted"] }).notNull().default("active"),
     createdAt: integer("created_at").notNull().$defaultFn(now),
     updatedAt: integer("updated_at").notNull().$defaultFn(now)
   },
   (t) => [
     index("questions_user_subject_idx").on(t.userId, t.subjectId, t.status, t.createdAt),
-    index("questions_user_created_idx").on(t.userId, t.createdAt),
-    index("questions_user_curriculum_idx").on(t.userId, t.grade, t.term, t.status)
+    index("questions_user_created_idx").on(t.userId, t.createdAt)
   ]
 );
 
@@ -131,14 +198,8 @@ export const attempts = sqliteTable(
     result: text("result", { enum: ["correct", "wrong"] }).notNull(),
     durationMs: integer("duration_ms"),
     imageKey: text("image_key"),
+    mode: text("mode", { enum: ["original", "board"] }),
     note: text("note"),
-    answerText: text("answer_text"),
-    audioKey: text("audio_key"),
-    transcript: text("transcript"),
-    gradeSource: text("grade_source", { enum: ["manual", "auto", "ai"] })
-      .notNull()
-      .default("manual"),
-    aiFeedback: text("ai_feedback"),
     idempotencyKey: text("idempotency_key").notNull().unique(),
     createdAt: integer("created_at").notNull().$defaultFn(now)
   },
@@ -174,6 +235,8 @@ export const captures = sqliteTable(
     id: text("id").primaryKey(),
     userId: text("user_id").notNull(),
     subjectId: integer("subject_id").notNull(),
+    notebookId: text("notebook_id"),
+    chapterId: text("chapter_id"),
     pageKey: text("page_key").notNull(),
     status: text("status", { enum: ["uploaded", "processing", "review", "confirmed", "failed"] })
       .notNull()
@@ -222,3 +285,9 @@ export const aiUsage = sqliteTable(
   },
   (t) => [index("ai_usage_user_idx").on(t.userId, t.type, t.createdAt)]
 );
+
+export const appMeta = sqliteTable("app_meta", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: integer("updated_at").notNull().$defaultFn(now)
+});

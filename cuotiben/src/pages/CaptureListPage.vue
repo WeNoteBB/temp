@@ -47,7 +47,6 @@ onMounted(load);
 <template>
   <section>
     <div class="page-head">
-      <router-link class="btn ghost small" to="/me">返回我的</router-link>
       <h1>拍题记录</h1>
       <div class="spacer" />
       <router-link class="btn primary small" to="/captures/new">继续拍</router-link>

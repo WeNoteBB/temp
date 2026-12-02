@@ -21,8 +21,6 @@ JSON 结构：
       "no": "1",
       "bbox": { "left": 0.08, "top": 0.06, "right": 0.92, "bottom": 0.18 },
       "stemMd": "题干原文，数学公式用 $...$ LaTeX",
-      "questionType": "choice",
-      "blankCount": 0,
       "options": [{ "label": "A", "textMd": "选项内容" }],
       "subquestions": [{ "no": "(1)", "stemMd": "小问内容" }],
       "figures": [
@@ -36,8 +34,6 @@ JSON 结构：
 要求：
 - bbox 是相对整页图片的归一化坐标，左上角为原点，left/top/right/bottom 都在 0–1。
 - 一道题一个框，框住题干及其选项、小问、配图；不要把整页框成一道题。
-- questionType 只能是 choice（选择题）、fill（填空题）、subjective（主观题）。
-- 有选项时 questionType=choice 并提取 options；题干中有横线或括号空位时 questionType=fill，blankCount 为空的个数；其余为 subjective。
 - options / subquestions / figures 没有就省略。
 - confidence 表示切题和识别可信度，范围 0–1；无法判断时给 0.8。
 - 只输出 JSON 对象本身。`;

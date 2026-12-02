@@ -39,30 +39,9 @@ export interface TutorResult {
   };
 }
 
-export interface GradeInput {
-  question: Question;
-  subjectName: string;
-  answerText?: string;
-  image?: {
-    data: Buffer;
-    mimeType: string;
-  };
-}
-
-export interface GradeResult {
-  result: "correct" | "wrong" | "partial";
-  feedback: string;
-  usage?: {
-    model: string;
-    inputTokens: number;
-    outputTokens: number;
-  };
-}
-
 export interface AiProvider {
   generateVariants(input: AiInput): Promise<VariantGeneration>;
   tutor(input: TutorInput): Promise<TutorResult>;
-  gradeAnswer(input: GradeInput): Promise<GradeResult>;
 }
 
 export function createAiProvider(config: AppConfig): AiProvider {

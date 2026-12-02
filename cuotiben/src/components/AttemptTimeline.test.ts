@@ -12,12 +12,8 @@ const attempt: Attempt = {
   result: "correct",
   durationMs: 1000,
   imageKey: null,
+  mode: null,
   note: null,
-  answerText: null,
-  audioKey: null,
-  transcript: null,
-  gradeSource: "manual",
-  aiFeedback: null,
   createdAt: Date.now()
 };
 
@@ -30,6 +26,6 @@ describe("AttemptTimeline", () => {
 
   it("没有记录时显示空状态", () => {
     const wrapper = mount(AttemptTimeline, { props: { attempts: [] } });
-    expect(wrapper.text()).toContain("还没有历史答题");
+    expect(wrapper.text()).toContain("还没有订正记录");
   });
 });
