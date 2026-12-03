@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, reactive, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { api, ApiError } from "@/api";
 import QuestionCard from "@/components/QuestionCard.vue";
-import type { Notebook, NotebookChapter, Question, Subject } from "@shared/types";
+import type {
+  CurriculumEdition,
+  Notebook,
+  NotebookChapter,
+  Question,
+  Subject
+} from "@shared/types";
 
 type NotebookDetail = Notebook & { chapters: NotebookChapter[] };
 
@@ -26,6 +32,101 @@ const showAddChapter = ref(false);
 const newChapterName = ref("");
 const newChapterParent = ref("");
 const addingChapter = ref(false);
+const settingsOpen = ref(false);
+const savingSettings = ref(false);
+const editions = ref<CurriculumEdition[]>([]);
+
+const COLORS = [
+  { name: "红", value: "#ef4444" },
+  { name: "橙", value: "#f97316" },
+  { name: "黄", value: "#eab308" },
+  { name: "绿", value: "#22c55e" },
+  { name: "青", value: "#06b6d4" },
+  { name: "蓝", value: "#3b82f6" },
+  { name: "紫", value: "#8b5cf6" }
+];
+
+const settingsForm = reactive({
+  title: "",
+  subjectId: null as number | null,
+  stage: "primary" as "primary" | "junior" | "senior" | "other",
+  grade: null as number | null,
+  editionId: "",
+  color: COLORS[5].value,
+  intro: ""
+});
+
+const gradeOptions = computed(() => {
+  if (settingsForm.stage === "primary") return [1, 2, 3, 4, 5, 6];
+  if (settingsForm.stage === "junior") return [7, 8, 9];
+  if (settingsForm.stage === "senior") return [10, 11, 12];
+  return [];
+});
+
+async function loadEditions() {
+  if (settingsForm.stage === "other" || !settingsForm.subjectId) {
+    editions.value = [];
+    settingsForm.editionId = "";
+    return;
+  }
+  try {
+    editions.value = await api.get<CurriculumEdition[]>(
+      `/curriculum/editions?stage=${settingsForm.stage}&subjectId=${settingsForm.subjectId}`
+    );
+    if (!editions.value.some((edition) => edition.id === settingsForm.editionId)) {
+      settingsForm.editionId = editions.value[0]?.id ?? "";
+    }
+  } catch {
+    editions.value = [];
+  }
+}
+
+watch(
+  () => [settingsForm.stage, settingsForm.subjectId],
+  async () => {
+    if (!settingsOpen.value) return;
+    if (!gradeOptions.value.includes(settingsForm.grade ?? 0)) {
+      settingsForm.grade = gradeOptions.value[0] ?? null;
+    }
+    await loadEditions();
+  }
+);
+
+function openSettings() {
+  if (!notebook.value) return;
+  settingsForm.title = notebook.value.title;
+  settingsForm.subjectId = notebook.value.subjectId;
+  settingsForm.stage = notebook.value.stage === "other" ? "other" : notebook.value.stage;
+  settingsForm.grade = notebook.value.grade;
+  settingsForm.editionId = notebook.value.editionId ?? "";
+  settingsForm.color = notebook.value.color;
+  settingsForm.intro = notebook.value.intro ?? "";
+  settingsOpen.value = true;
+  void loadEditions();
+}
+
+async function saveSettings() {
+  if (!notebook.value || !settingsForm.title.trim() || !settingsForm.subjectId) return;
+  savingSettings.value = true;
+  error.value = "";
+  try {
+    await api.patch<Notebook>(`/notebooks/${notebook.value.id}`, {
+      title: settingsForm.title.trim(),
+      subjectId: settingsForm.subjectId,
+      stage: settingsForm.stage,
+      grade: settingsForm.stage === "other" ? null : settingsForm.grade,
+      editionId: settingsForm.editionId || null,
+      color: settingsForm.color,
+      intro: settingsForm.intro.trim() || null
+    });
+    settingsOpen.value = false;
+    await load();
+  } catch (e) {
+    error.value = e instanceof ApiError ? e.message : "保存失败";
+  } finally {
+    savingSettings.value = false;
+  }
+}
 
 const subjectName = computed(
   () => subjects.value.find((subject) => subject.id === notebook.value?.subjectId)?.name ?? "未分类"
@@ -168,6 +269,7 @@ onMounted(load);
       <router-link class="btn ghost small" to="/">返回</router-link>
       <h1>{{ notebook?.title ?? "错题本" }}</h1>
       <div class="spacer" />
+      <button class="btn ghost small" type="button" @click="openSettings">设置</button>
       <router-link class="btn primary small" :to="`/captures/new?notebookId=${id}`">+ 拍题</router-link>
     </div>
 
@@ -305,6 +407,89 @@ onMounted(load);
         </div>
       </div>
     </template>
+
+    <Teleport to="body">
+      <div v-if="settingsOpen" class="modal-backdrop" @click.self="settingsOpen = false">
+        <div class="modal" role="dialog" aria-modal="true" aria-label="错题本设置">
+          <div class="modal-head">
+            <h2>错题本设置</h2>
+            <span class="spacer" />
+            <button class="btn ghost small modal-close" type="button" aria-label="关闭" @click="settingsOpen = false">
+              ×
+            </button>
+          </div>
+          <form class="edit-form" @submit.prevent="saveSettings">
+            <label class="field">
+              <span>名称</span>
+              <input v-model="settingsForm.title" maxlength="40" />
+            </label>
+            <div class="form-row" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+              <label class="field">
+                <span>科目</span>
+                <select v-model.number="settingsForm.subjectId">
+                  <option v-for="subject in subjects" :key="subject.id" :value="subject.id">
+                    {{ subject.name }}
+                  </option>
+                </select>
+              </label>
+              <label class="field">
+                <span>学段</span>
+                <select v-model="settingsForm.stage">
+                  <option value="primary">小学</option>
+                  <option value="junior">初中</option>
+                  <option value="senior">高中</option>
+                  <option value="other">其他</option>
+                </select>
+              </label>
+            </div>
+            <div v-if="settingsForm.stage !== 'other'" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+              <label class="field">
+                <span>年级</span>
+                <select v-model.number="settingsForm.grade">
+                  <option :value="null">不指定</option>
+                  <option v-for="grade in gradeOptions" :key="grade" :value="grade">{{ grade }} 年级</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>教材版本</span>
+                <select v-model="settingsForm.editionId">
+                  <option value="">不指定</option>
+                  <option v-for="edition in editions" :key="edition.id" :value="edition.id">
+                    {{ edition.name }}
+                  </option>
+                </select>
+              </label>
+            </div>
+            <div class="field">
+              <span>封面颜色</span>
+              <div style="display: flex; gap: 10px; flex-wrap: wrap">
+                <button
+                  v-for="color in COLORS"
+                  :key="color.value"
+                  class="color-dot"
+                  :class="{ active: settingsForm.color === color.value }"
+                  :style="{ background: color.value }"
+                  type="button"
+                  :aria-label="color.name"
+                  @click="settingsForm.color = color.value"
+                />
+              </div>
+            </div>
+            <label class="field">
+              <span>简介</span>
+              <input v-model="settingsForm.intro" maxlength="200" />
+            </label>
+            <p v-if="error" class="error">{{ error }}</p>
+            <div class="modal-actions">
+              <button class="btn ghost" type="button" @click="settingsOpen = false">取消</button>
+              <button class="btn primary" type="submit" :disabled="savingSettings">
+                {{ savingSettings ? "保存中…" : "保存设置" }}
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -366,18 +551,18 @@ onMounted(load);
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #334155;
+  color: var(--text);
   text-align: left;
   cursor: pointer;
   font-size: 13px;
   line-height: 1.35;
 }
 .chapter-item:hover {
-  background: #f1f5f9;
+  background: var(--card-muted);
 }
 .chapter-item.active {
-  background: #e8efff;
-  color: #1d4ed8;
+  background: var(--primary-soft);
+  color: var(--primary);
   font-weight: 600;
 }
 .chapter-form {
@@ -385,13 +570,13 @@ onMounted(load);
   gap: 6px;
   margin-top: 10px;
   padding-top: 10px;
-  border-top: 1px solid #e5e7eb;
+  border-top: 1px solid var(--border);
 }
 .chapter-form input,
 .chapter-form select {
   width: 100%;
   padding: 7px 8px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--border-strong);
   border-radius: 8px;
 }
 .question-area-head {
@@ -407,7 +592,7 @@ onMounted(load);
 .date-heading {
   margin: 18px 0 8px;
   font-size: 13px;
-  color: #64748b;
+  color: var(--muted);
   font-weight: 600;
 }
 .card-grid {
@@ -436,7 +621,7 @@ onMounted(load);
   height: 64px;
   object-fit: contain;
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--card-muted);
   flex: none;
 }
 .question-row-body {

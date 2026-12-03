@@ -1,5 +1,5 @@
 import { sqliteTable, text, integer, primaryKey, index, uniqueIndex } from "drizzle-orm/sqlite-core";
-import type { BBox } from "../../shared/types";
+import type { AiGrade, BBox, QuestionOption } from "../../shared/types";
 
 const now = () => Date.now();
 
@@ -154,6 +154,15 @@ export const questions = sqliteTable(
     originalKey: text("original_key"),
     answerKey: text("answer_key"),
     answerText: text("answer_text"),
+    questionType: text("question_type", { enum: ["choice", "fill", "subjective"] })
+      .notNull()
+      .default("subjective"),
+    optionsJson: text("options_json", { mode: "json" }).$type<QuestionOption[] | null>(),
+    blankCount: integer("blank_count").notNull().default(0),
+    retellMd: text("retell_md"),
+    summaryMd: text("summary_md"),
+    retellAudioKey: text("retell_audio_key"),
+    aiGradeJson: text("ai_grade_json", { mode: "json" }).$type<AiGrade | null>(),
     status: text("status", { enum: ["active", "archived", "deleted"] }).notNull().default("active"),
     createdAt: integer("created_at").notNull().$defaultFn(now),
     updatedAt: integer("updated_at").notNull().$defaultFn(now)
@@ -200,6 +209,13 @@ export const attempts = sqliteTable(
     imageKey: text("image_key"),
     mode: text("mode", { enum: ["original", "board"] }),
     note: text("note"),
+    answerText: text("answer_text"),
+    audioKey: text("audio_key"),
+    transcript: text("transcript"),
+    gradeSource: text("grade_source", { enum: ["manual", "auto", "ai"] })
+      .notNull()
+      .default("manual"),
+    aiFeedback: text("ai_feedback"),
     idempotencyKey: text("idempotency_key").notNull().unique(),
     createdAt: integer("created_at").notNull().$defaultFn(now)
   },

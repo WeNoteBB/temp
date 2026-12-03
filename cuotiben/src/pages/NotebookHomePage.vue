@@ -48,9 +48,7 @@ onMounted(load);
     <div class="page-head">
       <h1>错题本</h1>
       <div class="spacer" />
-      <router-link class="btn ghost small" to="/captures">拍题记录</router-link>
-      <router-link class="btn ghost small" to="/review">复习</router-link>
-      <router-link class="btn ghost small" to="/stats">统计</router-link>
+      <router-link class="btn primary small" to="/notebooks/new">新建错题本</router-link>
     </div>
 
     <p v-if="error" class="error">{{ error }}</p>
@@ -101,8 +99,8 @@ onMounted(load);
   min-height: 180px;
   border-radius: 18px;
   overflow: hidden;
-  background: #fff;
-  border: 1px solid #e5e7eb;
+  background: var(--card);
+  border: 1px solid var(--border);
   color: inherit;
   text-decoration: none;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
@@ -152,9 +150,9 @@ onMounted(load);
   align-items: center;
   justify-content: center;
   gap: 8px;
-  border: 2px dashed #cbd5e1;
-  background: #f8fafc;
-  color: #475569;
+  border: 2px dashed var(--border-strong);
+  background: var(--card-muted);
+  color: var(--muted);
   font-weight: 600;
 }
 .notebook-plus,

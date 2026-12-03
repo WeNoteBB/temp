@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { api, ApiError, uploadImage } from "@/api";
 import { compressImage } from "@/lib/image";
 import { newId } from "@/lib/id";
+import ImageEraser from "@/components/ImageEraser.vue";
 import type { Capture, Notebook, Subject } from "@shared/types";
 
 const route = useRoute();
@@ -17,14 +18,41 @@ const busy = ref(false);
 const step = ref("");
 const error = ref("");
 const batchKey = ref("");
+const eraseOpen = ref(false);
+const eraseIndex = ref(0);
+const eraseSrc = ref("");
+
+function refreshPreview() {
+  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
+  previewUrl.value = files.value[0] ? URL.createObjectURL(files.value[0]) : "";
+}
 
 function onFileChange(event: Event) {
   const input = event.target as HTMLInputElement;
   const selected = Array.from(input.files ?? []);
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
   files.value = selected;
-  previewUrl.value = selected[0] ? URL.createObjectURL(selected[0]) : "";
+  refreshPreview();
   batchKey.value = selected.length ? newId() : "";
+}
+
+function openErase(index: number) {
+  const file = files.value[index];
+  if (!file) return;
+  if (eraseSrc.value) URL.revokeObjectURL(eraseSrc.value);
+  eraseIndex.value = index;
+  eraseSrc.value = URL.createObjectURL(file);
+  eraseOpen.value = true;
+}
+
+function saveErased(blob: Blob) {
+  const file = files.value[eraseIndex.value];
+  if (!file) return;
+  const replaced = new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", {
+    type: "image/jpeg"
+  });
+  files.value = files.value.map((item, index) => (index === eraseIndex.value ? replaced : item));
+  refreshPreview();
+  batchKey.value = newId();
 }
 
 async function submit() {
@@ -74,6 +102,7 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (previewUrl.value) URL.revokeObjectURL(previewUrl.value);
+  if (eraseSrc.value) URL.revokeObjectURL(eraseSrc.value);
 });
 </script>
 
@@ -106,6 +135,17 @@ onUnmounted(() => {
       <img v-if="previewUrl" class="capture-preview" :src="previewUrl" alt="整页预览" />
       <p v-if="files.length > 1" class="muted small">已选 {{ files.length }} 页，当前预览第 1 页。</p>
 
+      <div v-if="files.length" class="entry-list">
+        <div v-for="(file, index) in files" :key="`${file.name}-${index}`" class="entry-row">
+          <span class="entry-icon">{{ index + 1 }}</span>
+          <span class="muted small" style="min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap">
+            {{ file.name }}
+          </span>
+          <span class="spacer" />
+          <button class="btn ghost small" type="button" @click="openErase(index)">擦除手写</button>
+        </div>
+      </div>
+
       <p v-if="busy" class="capture-steps">{{ step }}</p>
 
       <div class="form-actions">
@@ -115,5 +155,7 @@ onUnmounted(() => {
         </button>
       </div>
     </form>
+
+    <ImageEraser v-model:open="eraseOpen" :src="eraseSrc" @save="saveErased" />
   </section>
 </template>

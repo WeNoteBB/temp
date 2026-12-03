@@ -22,6 +22,13 @@
       "when": 1796050491132,
       "tag": "0002_small_cyclops",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1796255407206,
+      "tag": "0003_wise_wilson_fisk",
+      "breakpoints": true
     }
   ]
 }

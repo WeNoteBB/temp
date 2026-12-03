@@ -5,8 +5,9 @@ import { api, ApiError, uploadImage } from "@/api";
 import { compressImage } from "@/lib/image";
 import MarkdownView from "@/components/MarkdownView.vue";
 import AttemptCarousel from "@/components/AttemptCarousel.vue";
-import TagPicker from "@/components/TagPicker.vue";
-import type { Attempt, Question, Subject, Tag, Variant } from "@shared/types";
+import TagPickerModal from "@/components/TagPickerModal.vue";
+import AudioRecorder from "@/components/AudioRecorder.vue";
+import type { Attempt, Question, Subject, Tag } from "@shared/types";
 
 const route = useRoute();
 const router = useRouter();
@@ -14,21 +15,26 @@ const question = ref<Question | null>(null);
 const attempts = ref<Attempt[]>([]);
 const subjects = ref<Subject[]>([]);
 const tags = ref<Tag[]>([]);
-const variants = ref<Variant[]>([]);
+
 const loading = ref(true);
 const submittingEdit = ref(false);
 const editing = ref(false);
 const uploadingAsset = ref(false);
 const uploadingAnswer = ref(false);
-const generating = ref(false);
 const tutorOpen = ref(false);
 const tutorBusy = ref(false);
 const tutorInput = ref("");
 const tutorError = ref("");
 const tutorMessages = ref<Array<{ role: "user" | "assistant"; content: string }>>([]);
 const error = ref("");
-const variantError = ref("");
 const message = ref("");
+const tagModalOpen = ref(false);
+const showAnswerImage = ref(false);
+const historyOpen = ref(false);
+const retellMd = ref("");
+const summaryMd = ref("");
+const retellAudioKey = ref<string | null>(null);
+const savingRetell = ref(false);
 const editForm = reactive({
   subjectId: null as number | null,
   stemMd: "",
@@ -53,18 +59,20 @@ async function load() {
   loading.value = true;
   error.value = "";
   try {
-    const [q, a, s, t, v] = await Promise.all([
+    const [q, a, s, t] = await Promise.all([
       api.get<Question>(`/questions/${id.value}`),
       api.get<Attempt[]>(`/attempts?targetType=question&targetId=${id.value}`),
       api.get<Subject[]>("/subjects"),
-      api.get<Tag[]>("/tags"),
-      api.get<Variant[]>(`/questions/${id.value}/variants`)
+      api.get<Tag[]>("/tags")
     ]);
     question.value = q;
     attempts.value = a;
     subjects.value = s;
     tags.value = t;
-    variants.value = v;
+    editForm.tagIds = q.tags.filter((tag) => tag.active).map((tag) => tag.id);
+    retellMd.value = q.retellMd ?? "";
+    summaryMd.value = q.summaryMd ?? "";
+    retellAudioKey.value = q.retellAudioKey;
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "加载失败";
   } finally {
@@ -181,31 +189,37 @@ async function removeAnswerImage() {
   }
 }
 
-async function generateAiVariants() {
+async function saveTags(next: string[]) {
   if (!question.value) return;
-  generating.value = true;
-  variantError.value = "";
+  editForm.tagIds = next;
   try {
-    variants.value = await api.post<Variant[]>(
-      `/questions/${question.value.id}/variants`,
-      { count: 2 },
-      120_000
-    );
+    question.value = await api.patch<Question>(`/questions/${question.value.id}`, { tagIds: next });
+    message.value = "标签已更新";
   } catch (e) {
-    variantError.value = e instanceof ApiError ? e.message : "生成失败";
-  } finally {
-    generating.value = false;
+    error.value = e instanceof ApiError ? e.message : "标签保存失败";
   }
 }
 
-async function removeVariant(variantId: string) {
-  if (!window.confirm("删除这道变式题？")) return;
+async function saveRetell() {
+  if (!question.value) return;
+  savingRetell.value = true;
+  error.value = "";
   try {
-    await api.del(`/variants/${variantId}`);
-    variants.value = variants.value.filter((item) => item.id !== variantId);
+    question.value = await api.patch<Question>(`/questions/${question.value.id}`, {
+      retellMd: retellMd.value.trim() || null,
+      summaryMd: summaryMd.value.trim() || null,
+      retellAudioKey: retellAudioKey.value
+    });
+    message.value = "复述与总结已保存";
   } catch (e) {
-    variantError.value = e instanceof ApiError ? e.message : "删除失败";
+    error.value = e instanceof ApiError ? e.message : "保存失败";
+  } finally {
+    savingRetell.value = false;
   }
+}
+
+function appendTranscript(text: string) {
+  retellMd.value = [retellMd.value, text].filter(Boolean).join("\n");
 }
 
 async function sendTutor() {
@@ -264,6 +278,7 @@ onMounted(load);
       <router-link class="btn ghost small" to="/">返回</router-link>
       <h1>错题详情</h1>
       <span v-if="question" class="badge">{{ subjectName }}</span>
+      <span v-if="question" class="badge">{{ question.questionType === "choice" ? "选择题" : question.questionType === "fill" ? "填空题" : "主观题" }}</span>
       <span v-if="question?.status === 'archived'" class="badge">已归档</span>
       <div class="spacer" />
       <router-link
@@ -320,7 +335,16 @@ onMounted(load);
             </label>
             <div class="field">
               <span>标签</span>
-              <TagPicker v-model="editForm.tagIds" :tags="tags" />
+              <button class="tag-trigger" type="button" @click="tagModalOpen = true">
+                <template v-if="question.tags.filter((tag) => tag.active).length">
+                  <span v-for="tag in question.tags.filter((item) => item.active)" :key="tag.id" class="tag-chip">
+                    {{ tag.name }}
+                  </span>
+                </template>
+                <span v-else class="placeholder">点击选择标签，可搜索或新增</span>
+                <span class="spacer" style="flex: 1" />
+                <span class="muted small">›</span>
+              </button>
             </div>
             <div class="form-actions">
               <button class="btn ghost" type="button" @click="cancelEdit">取消</button>
@@ -332,6 +356,12 @@ onMounted(load);
 
           <template v-else>
             <MarkdownView :source="question.stemMd" />
+            <div v-if="question.options?.length" class="option-list" style="margin-top: 12px">
+              <div v-for="option in question.options" :key="option.label" class="option-row">
+                <span class="option-label">{{ option.label }}</span>
+                <span>{{ option.textMd }}</span>
+              </div>
+            </div>
             <div v-if="figureAssets.length" class="asset-grid">
               <div v-for="asset in figureAssets" :key="asset.id" class="asset-item">
                 <img :src="`/files/${asset.ossKey}`" :alt="asset.kind" />
@@ -357,6 +387,17 @@ onMounted(load);
               原卷（含手写）：
               <a :href="`/files/${originalKey}`" target="_blank" rel="noreferrer">查看原图</a>
             </p>
+            <button class="tag-trigger" type="button" style="margin-top: 14px; width: 100%" @click="tagModalOpen = true">
+              <template v-if="question.tags.filter((tag) => tag.active).length">
+                <span v-for="tag in question.tags.filter((item) => item.active)" :key="tag.id" class="tag-chip">
+                  {{ tag.name }}
+                </span>
+              </template>
+              <span v-else class="placeholder">添加标签</span>
+              <span class="spacer" style="flex: 1" />
+              <span class="muted small">管理 ›</span>
+            </button>
+
             <p class="muted small" style="margin-top: 12px">
               错误 {{ question.wrongCount }} 次 · 订正 {{ question.attemptCount }} 次
               <span v-if="question.source"> · 来源：{{ question.source }}</span>
@@ -378,14 +419,23 @@ onMounted(load);
               </router-link>
             </div>
             <img
-              v-if="question.answerKey"
+              v-if="question.answerKey && showAnswerImage"
               class="answer-image"
               :src="`/files/${question.answerKey}`"
               alt="正确答案"
             />
+            <p v-else-if="question.answerKey" class="muted small">答案已隐藏，点击「显示答案」查看。</p>
             <MarkdownView v-else-if="question.answerText" :source="question.answerText" />
             <p v-else class="muted small">还没有录入正确答案，可以拍照或留空。</p>
             <div v-if="question.status === 'active'" class="answer-actions">
+              <button
+                v-if="question.answerKey"
+                class="btn small"
+                type="button"
+                @click="showAnswerImage = !showAnswerImage"
+              >
+                {{ showAnswerImage ? "隐藏答案" : "显示答案" }}
+              </button>
               <label class="btn ghost small">
                 {{ uploadingAnswer ? "上传中…" : question.answerKey ? "替换答案图" : "拍照/上传答案" }}
                 <input type="file" accept="image/*" @change="onAnswerFile" />
@@ -401,67 +451,54 @@ onMounted(load);
             </div>
           </section>
 
-          <section class="pane">
-            <h2>标签</h2>
-            <div v-if="question.tags.length" class="tag-row">
-              <span v-for="tag in question.tags" :key="tag.id" class="tag">{{ tag.name }}</span>
-            </div>
-            <p v-else class="muted small">还没有标签。</p>
-            <button
-              v-if="question.status === 'active' && !editing"
-              class="btn ghost small"
-              type="button"
-              style="margin-top: 10px"
-              @click="startEdit"
-            >
-              编辑标签
-            </button>
-          </section>
+
         </aside>
       </div>
 
       <section class="pane history-pane">
         <div class="pane-head">
-          <h2>答题历史</h2>
+          <h2>历史答题</h2>
           <span class="muted small">左右滑动查看，右上角可删除</span>
+          <span class="spacer" />
+          <button class="collapse-toggle" :class="{ open: historyOpen }" type="button" @click="historyOpen = !historyOpen">
+            <span class="chevron">›</span>
+            {{ historyOpen ? "隐藏" : `显示（${attempts.length}）` }}
+          </button>
         </div>
-        <AttemptCarousel :attempts="attempts" @remove="removeAttempt" />
+        <AttemptCarousel v-if="historyOpen" :attempts="attempts" @remove="removeAttempt" />
+        <p v-else class="muted small">共 {{ attempts.length }} 条记录，点击「显示」查看。</p>
+      </section>
+
+      <section class="pane" style="margin-top: 16px">
+        <div class="pane-head">
+          <h2>复述讲题与总结</h2>
+          <span class="spacer" />
+          <button class="btn primary small" type="button" :disabled="savingRetell" @click="saveRetell">
+            {{ savingRetell ? "保存中…" : "保存" }}
+          </button>
+        </div>
+        <div class="retell-grid">
+          <div class="field">
+            <span>复述讲题</span>
+            <textarea v-model="retellMd" rows="5" placeholder="用自己的话讲一遍这道题" />
+            <AudioRecorder v-model="retellAudioKey" style="margin-top: 8px" @transcript="appendTranscript" />
+          </div>
+          <label class="field">
+            <span>学习总结</span>
+            <textarea v-model="summaryMd" rows="5" placeholder="这道题教会了我什么？下次注意什么？" />
+          </label>
+        </div>
       </section>
 
       <section class="pane" style="margin-top: 16px">
         <div class="pane-head">
           <h2>举一反三</h2>
           <span class="spacer" />
-          <button
-            class="btn primary small"
-            type="button"
-            :disabled="generating || question.status !== 'active'"
-            @click="generateAiVariants"
-          >
-            {{ generating ? "生成中…" : "AI 生成变式题" }}
-          </button>
+          <router-link class="btn primary small" :to="`/questions/${question.id}/variants`">
+            进入练习
+          </router-link>
         </div>
-        <p v-if="variantError" class="error" role="alert">{{ variantError }}</p>
-        <p v-if="variants.length === 0" class="muted small">还没有变式题。点右上角生成。</p>
-        <div v-for="variant in variants" :key="variant.id" class="variant-card">
-          <MarkdownView :source="variant.stemMd" />
-          <details class="variant-answer">
-            <summary>答案与解析</summary>
-            <MarkdownView :source="variant.answerMd" />
-            <MarkdownView :source="variant.explanationMd" />
-          </details>
-          <div v-if="variant.knowledgePoints.length" class="tag-row">
-            <span v-for="point in variant.knowledgePoints" :key="point" class="tag">
-              {{ point }}
-            </span>
-          </div>
-          <div class="form-actions">
-            <router-link class="btn small" :to="`/practice/${variant.id}`">练习</router-link>
-            <button class="btn danger small" type="button" @click="removeVariant(variant.id)">
-              删除
-            </button>
-          </div>
-        </div>
+        <p class="muted small">在独立页面生成变式题、练习并查看解析。</p>
       </section>
 
       <section class="pane" style="margin-top: 16px">
@@ -505,6 +542,15 @@ onMounted(load);
         </div>
       </section>
     </template>
+
+    <TagPickerModal
+      v-model:open="tagModalOpen"
+      :model-value="editForm.tagIds"
+      :tags="tags"
+      title="题目标签"
+      @update:model-value="saveTags"
+      @created="(tag) => tags.push(tag)"
+    />
   </section>
 </template>
 

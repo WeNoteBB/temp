@@ -19,7 +19,7 @@ function duration(ms: number | null) {
 </script>
 
 <template>
-  <div v-if="props.attempts.length === 0" class="muted small">还没有订正记录。</div>
+  <div v-if="props.attempts.length === 0" class="muted small">还没有历史答题。</div>
   <div v-else class="attempt-list">
     <div v-for="a in props.attempts" :key="a.id" class="attempt-item">
       <img v-if="a.imageKey" class="attempt-thumb" :src="`/files/${a.imageKey}`" alt="手写答题" />

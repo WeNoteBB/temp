@@ -1,10 +1,13 @@
 import type { FastifyInstance } from "fastify";
 import {
+  aiGradeSchema,
   assetCreateSchema,
   questionCreateSchema,
   questionUpdateSchema
 } from "../../shared/schemas";
 import { requireAuth } from "../auth/session";
+import { rateLimitPreHandler } from "../auth/rate-limit";
+import { gradeQuestion } from "../services/grading";
 import {
   addAsset,
   createQuestion,
@@ -18,6 +21,35 @@ import {
 } from "../services/questions";
 
 export async function questionRoutes(app: FastifyInstance) {
+  const aiLimit = rateLimitPreHandler({
+    limit: 20,
+    windowMs: 60_000,
+    key: (req) => `grade:${req.user.id}`
+  });
+
+  app.post(
+    "/api/questions/:id/ai-grade",
+    { preHandler: [requireAuth, aiLimit] },
+    async (req, reply) => {
+      const parsed = aiGradeSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply
+          .code(400)
+          .send({ ok: false, error: { code: "BAD_REQUEST", message: parsed.error.issues[0].message } });
+      }
+      const { id } = req.params as { id: string };
+      return {
+        ok: true,
+        data: await gradeQuestion(
+          { db: app.db, ai: app.ai, storage: app.storage },
+          req.user.id,
+          id,
+          parsed.data
+        )
+      };
+    }
+  );
+
   app.get("/api/questions", { preHandler: requireAuth }, async (req) => {
     const q = req.query as Record<string, string | undefined>;
     const filters: QuestionFilters = {

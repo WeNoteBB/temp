@@ -76,6 +76,22 @@ function hasActiveJob(db: Pick<Db, "select">, captureId: string) {
   );
 }
 
+function inferQuestionType(question: CaptureQuestion): {
+  questionType: "choice" | "fill" | "subjective";
+  blankCount: number;
+} {
+  if (question.questionType) {
+    return {
+      questionType: question.questionType,
+      blankCount: question.questionType === "fill" ? Math.max(1, question.blankCount ?? 1) : 0
+    };
+  }
+  if (question.options?.length) return { questionType: "choice", blankCount: 0 };
+  const blanks = question.stemMd.match(/_{2,}|（\s*）|\(\s*\)/g)?.length ?? 0;
+  if (blanks > 0) return { questionType: "fill", blankCount: Math.min(20, blanks) };
+  return { questionType: "subjective", blankCount: 0 };
+}
+
 function clampQuestion(question: CaptureQuestion): CaptureQuestion {
   return {
     ...question,
@@ -373,6 +389,7 @@ export async function confirmCapture(
 
       prepared.forEach((question, index) => {
         const item = created[index];
+        const inferred = inferQuestionType(question);
         tx.insert(questions)
           .values({
             id: item.questionId,
@@ -386,6 +403,10 @@ export async function confirmCapture(
             captureId: id,
             pageBbox: question.bbox,
             thumbKey: item.thumbKey,
+            questionType: inferred.questionType,
+            optionsJson: question.options?.length ? question.options : null,
+            blankCount: inferred.blankCount,
+            answerText: question.answerText?.trim() || null,
             createdAt: now,
             updatedAt: now
           })

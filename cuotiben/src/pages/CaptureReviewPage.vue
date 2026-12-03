@@ -3,11 +3,19 @@ import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { api, ApiError } from "@/api";
 import CaptureBoxEditor from "@/components/CaptureBoxEditor.vue";
-import TagPicker from "@/components/TagPicker.vue";
+import TagPickerModal from "@/components/TagPickerModal.vue";
 import { newId } from "@/lib/id";
 import { unionBox } from "@/lib/boxes";
 import { MAX_CAPTURE_QUESTIONS } from "@shared/geometry";
-import type { BBox, Capture, CaptureQuestion, Subject, Tag } from "@shared/types";
+import type {
+  BBox,
+  Capture,
+  CaptureQuestion,
+  QuestionOption,
+  QuestionType,
+  Subject,
+  Tag
+} from "@shared/types";
 
 const route = useRoute();
 const router = useRouter();
@@ -19,6 +27,7 @@ const subjects = ref<Subject[]>([]);
 const tags = ref<Tag[]>([]);
 const subjectId = ref<number | null>(null);
 const tagIds = ref<string[]>([]);
+const tagModalOpen = ref(false);
 const selectedId = ref<string | null>(null);
 const figureOwnerId = ref<string | null>(null);
 const loading = ref(true);
@@ -29,6 +38,60 @@ const savedHint = ref("");
 const pollFailed = ref(false);
 
 const atMax = computed(() => questions.value.length >= MAX_CAPTURE_QUESTIONS);
+const selectedTags = computed(() => tags.value.filter((tag) => tagIds.value.includes(tag.id)));
+
+const TYPE_OPTIONS: Array<{ value: QuestionType; label: string }> = [
+  { value: "choice", label: "选择题" },
+  { value: "fill", label: "填空题" },
+  { value: "subjective", label: "主观题" }
+];
+
+function inferType(question: CaptureQuestion): QuestionType {
+  if (question.questionType) return question.questionType;
+  if (question.options?.length) return "choice";
+  return /_{2,}|（\s*）|\(\s*\)/.test(question.stemMd) ? "fill" : "subjective";
+}
+
+function setType(question: CaptureQuestion, type: QuestionType) {
+  question.questionType = type;
+  if (type === "choice" && !question.options?.length) {
+    question.options = [
+      { label: "A", textMd: "" },
+      { label: "B", textMd: "" },
+      { label: "C", textMd: "" },
+      { label: "D", textMd: "" }
+    ];
+  }
+  if (type === "fill" && !question.blankCount) {
+    const blanks = question.stemMd.match(/_{2,}|（\s*）|\(\s*\)/g)?.length ?? 1;
+    question.blankCount = Math.min(20, blanks);
+  }
+  if (type !== "fill") question.blankCount = 0;
+  scheduleSave();
+}
+
+function addOption(question: CaptureQuestion) {
+  if (!question.options) question.options = [];
+  if (question.options.length >= 10) return;
+  question.options.push({
+    label: String.fromCharCode(65 + question.options.length),
+    textMd: ""
+  });
+  scheduleSave();
+}
+
+function removeOption(question: CaptureQuestion, index: number) {
+  if (!question.options || question.options.length <= 2) return;
+  question.options.splice(index, 1);
+  question.options.forEach((option, i) => {
+    option.label = String.fromCharCode(65 + i);
+  });
+  scheduleSave();
+}
+
+function onTagCreated(tag: Tag) {
+  tags.value = [...tags.value, tag];
+}
 
 let pollTimer: number | undefined;
 let saveTimer: number | undefined;
@@ -75,7 +138,11 @@ async function fetchCapture() {
     capture.value = current;
     if (current.status === "review" && !loadedReview) {
       loadedReview = true;
-      questions.value = current.result?.questions ?? [];
+      questions.value = (current.result?.questions ?? []).map((question) => ({
+        ...question,
+        questionType: inferType(question),
+        blankCount: question.blankCount ?? 0
+      }));
       subjectId.value = current.subjectId;
       stopPolling();
     }
@@ -305,6 +372,23 @@ async function confirm() {
     error.value = "请选择科目";
     return;
   }
+  const cleaned = questions.value.map((question) => ({
+    ...question,
+    options:
+      question.questionType === "choice"
+        ? (question.options ?? []).filter((option) => option.textMd.trim())
+        : undefined,
+    blankCount: question.questionType === "fill" ? Math.max(1, question.blankCount ?? 1) : 0,
+    answerText: question.answerText?.trim() || undefined
+  }));
+  const invalidChoice = cleaned.find(
+    (question) => question.questionType === "choice" && (question.options?.length ?? 0) < 2
+  );
+  if (invalidChoice) {
+    selectedId.value = invalidChoice.clientId;
+    error.value = "选择题至少填写两个选项，或改成主观题";
+    return;
+  }
   if (saveTimer) window.clearTimeout(saveTimer);
   confirming.value = true;
   try {
@@ -313,12 +397,13 @@ async function confirm() {
       {
         subjectId: subjectId.value,
         tagIds: tagIds.value,
-        questions: questions.value
+        questions: cleaned
       },
       60_000
     );
     saveQueued = false;
-    await router.replace("/");
+    const target = capture.value?.notebookId ? `/notebooks/${capture.value.notebookId}` : "/";
+    await router.replace(target);
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : "入库失败，请重试";
     scheduleSave();
@@ -405,7 +490,14 @@ onBeforeUnmount(() => {
             </select>
           </label>
           <div class="capture-tags">
-            <TagPicker v-model="tagIds" :tags="tags" />
+            <button class="tag-trigger" type="button" @click="tagModalOpen = true">
+              <template v-if="selectedTags.length">
+                <span v-for="tag in selectedTags" :key="tag.id" class="tag-chip">{{ tag.name }}</span>
+              </template>
+              <span v-else class="placeholder">选择本页标签，可搜索或新增</span>
+              <span class="spacer" style="flex: 1" />
+              <span class="muted small">›</span>
+            </button>
           </div>
         </div>
 
@@ -491,6 +583,77 @@ onBeforeUnmount(() => {
                 placeholder="题干（支持 Markdown / LaTeX）"
                 @input="scheduleSave"
               />
+
+              <div class="segmented" style="margin-top: 8px">
+                <button
+                  v-for="item in TYPE_OPTIONS"
+                  :key="item.value"
+                  type="button"
+                  :class="{ active: question.questionType === item.value }"
+                  @click.stop="setType(question, item.value)"
+                >
+                  {{ item.label }}
+                </button>
+              </div>
+
+              <template v-if="question.questionType === 'choice'">
+                <div class="option-list" style="margin-top: 8px">
+                  <div v-for="(option, optionIndex) in question.options ?? []" :key="optionIndex" style="display: flex; gap: 6px">
+                    <span class="option-label" style="margin-top: 4px">{{ option.label }}</span>
+                    <input
+                      v-model="option.textMd"
+                      class="blank-input"
+                      :placeholder="`选项 ${option.label}`"
+                      style="flex: 1"
+                      @input="scheduleSave"
+                    />
+                    <button class="btn ghost small" type="button" style="flex: none" @click.stop="removeOption(question, optionIndex)">
+                      删
+                    </button>
+                  </div>
+                </div>
+                <div style="display: flex; gap: 8px; margin-top: 6px">
+                  <button class="btn ghost small" type="button" @click.stop="addOption(question)">+ 选项</button>
+                  <select v-model="question.answerText" class="btn small" @change="scheduleSave">
+                    <option value="">标准答案（可选）</option>
+                    <option v-for="option in question.options ?? []" :key="option.label" :value="option.label">
+                      {{ option.label }}
+                    </option>
+                  </select>
+                </div>
+              </template>
+
+              <template v-else-if="question.questionType === 'fill'">
+                <div style="display: flex; gap: 8px; align-items: center; margin-top: 8px">
+                  <span class="muted small">空格数</span>
+                  <input
+                    v-model.number="question.blankCount"
+                    type="number"
+                    min="1"
+                    max="20"
+                    class="blank-input"
+                    style="width: 90px"
+                    @input="scheduleSave"
+                  />
+                  <input
+                    v-model="question.answerText"
+                    class="blank-input"
+                    placeholder="参考答案，多空用 || 分隔"
+                    style="flex: 1"
+                    @input="scheduleSave"
+                  />
+                </div>
+              </template>
+
+              <template v-else>
+                <input
+                  v-model="question.answerText"
+                  class="blank-input"
+                  placeholder="参考答案（可选）"
+                  style="margin-top: 8px"
+                  @input="scheduleSave"
+                />
+              </template>
             </div>
 
             <p v-if="questions.length === 0" class="muted small">
@@ -510,5 +673,13 @@ onBeforeUnmount(() => {
         </div>
       </template>
     </template>
+
+    <TagPickerModal
+      v-model:open="tagModalOpen"
+      v-model="tagIds"
+      :tags="tags"
+      title="本页标签"
+      @created="onTagCreated"
+    />
   </section>
 </template>

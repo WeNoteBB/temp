@@ -73,8 +73,13 @@ export interface PresignResult {
   expiresAt: number;
 }
 
-export async function uploadImage(blob: Blob, purpose: "capture" | "attempt" | "asset") {
-  const contentType = blob.type || "image/webp";
+export async function uploadImage(
+  blob: Blob,
+  purpose: "capture" | "attempt" | "asset" | "answer" | "audio"
+) {
+  const contentType = (
+    blob.type || (purpose === "audio" ? "audio/webm" : "image/webp")
+  ).split(";")[0];
   const presign = await api.post<PresignResult>("/uploads/presign", {
     purpose,
     contentType,
@@ -91,7 +96,7 @@ export async function uploadImage(blob: Blob, purpose: "capture" | "attempt" | "
       signal: controller.signal
     });
     if (!res.ok) {
-      let message = "图片上传失败";
+      let message = "文件上传失败";
       try {
         const payload = (await res.json()) as ApiResult<unknown>;
         if (!payload.ok) message = payload.error.message;
@@ -104,9 +109,9 @@ export async function uploadImage(blob: Blob, purpose: "capture" | "attempt" | "
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if ((error as { name?: string }).name === "AbortError") {
-      throw new ApiError("TIMEOUT", "图片上传超时，请重试");
+      throw new ApiError("TIMEOUT", "文件上传超时，请重试");
     }
-    throw new ApiError("NETWORK", "图片上传失败，请检查网络");
+    throw new ApiError("NETWORK", "文件上传失败，请检查网络");
   } finally {
     clearTimeout(timer);
   }

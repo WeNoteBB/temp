@@ -142,6 +142,8 @@ function hydrate(db: Db, userId: string, rows: Array<typeof questions.$inferSele
     return {
       ...row,
       pageBbox: row.pageBbox as BBox | null,
+      options: row.optionsJson ?? null,
+      aiGrade: row.aiGradeJson ?? null,
       tags: tagMap.get(row.id) ?? [],
       assets: assetMap.get(row.id) ?? [],
       attemptCount: list.length,
@@ -277,6 +279,12 @@ export function createQuestion(
         source: input.source ?? null,
         answerText: input.answerText ?? null,
         answerKey: input.answerKey ?? null,
+        questionType: input.questionType ?? "subjective",
+        optionsJson: input.options ?? null,
+        blankCount: input.blankCount ?? 0,
+        retellMd: input.retellMd ?? null,
+        summaryMd: input.summaryMd ?? null,
+        retellAudioKey: input.retellAudioKey ?? null,
         createdAt: now,
         updatedAt: now
       })
@@ -316,6 +324,13 @@ export function updateQuestion(
         source: input.source === undefined ? existing.source : input.source,
         answerText: input.answerText === undefined ? existing.answerText : input.answerText,
         answerKey: input.answerKey === undefined ? existing.answerKey : input.answerKey,
+        questionType: input.questionType ?? existing.questionType,
+        optionsJson: input.options === undefined ? existing.optionsJson : input.options,
+        blankCount: input.blankCount ?? existing.blankCount,
+        retellMd: input.retellMd === undefined ? existing.retellMd : input.retellMd,
+        summaryMd: input.summaryMd === undefined ? existing.summaryMd : input.summaryMd,
+        retellAudioKey:
+          input.retellAudioKey === undefined ? existing.retellAudioKey : input.retellAudioKey,
         updatedAt: now
       })
       .where(and(eq(questions.id, id), eq(questions.userId, userId)))

@@ -1,4 +1,12 @@
-import type { AiInput, AiProvider, TutorInput, TutorResult, VariantGeneration } from "./ai";
+import type {
+  AiInput,
+  AiProvider,
+  GradeInput,
+  GradeResult,
+  TutorInput,
+  TutorResult,
+  VariantGeneration
+} from "./ai";
 
 export class MockAiProvider implements AiProvider {
   async generateVariants(input: AiInput): Promise<VariantGeneration> {
@@ -16,6 +24,13 @@ export class MockAiProvider implements AiProvider {
   async tutor(input: TutorInput): Promise<TutorResult> {
     return {
       text: `（Mock 讲题）先看题目：${input.question.stemMd}\n\n你问的是：${input.message}`
+    };
+  }
+
+  async gradeAnswer(input: GradeInput): Promise<GradeResult> {
+    return {
+      result: "partial",
+      feedback: `这是 Mock 批改。学生答案：${input.answerText ?? "（手写图片）"}。配置 AI_PROVIDER=qwen 后可获得真实批改。`
     };
   }
 }

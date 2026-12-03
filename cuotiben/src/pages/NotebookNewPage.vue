@@ -246,8 +246,8 @@ onMounted(async () => {
   cursor: pointer;
 }
 .color-dot.active {
-  border-color: #0f172a;
-  box-shadow: 0 0 0 3px #fff inset;
+  border-color: var(--text);
+  box-shadow: 0 0 0 3px var(--card) inset;
 }
 @media (max-width: 560px) {
   .form-row {

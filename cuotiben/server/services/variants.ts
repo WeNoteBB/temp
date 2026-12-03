@@ -98,6 +98,8 @@ export async function generateVariants(
   const subject = db.select().from(subjects).where(eq(subjects.id, questionRow.subjectId)).get();
   const question = {
     ...questionRow,
+    options: questionRow.optionsJson ?? null,
+    aiGrade: questionRow.aiGradeJson ?? null,
     tags: [],
     assets: [],
     attemptCount: 0,
@@ -195,6 +197,8 @@ export function convertVariantToQuestion(db: Db, userId: string, id: string) {
     source: "AI变式",
     answerText: variant.answerMd,
     answerKey: null,
+    questionType: "subjective",
+    blankCount: 0,
     tagIds: []
   });
 }

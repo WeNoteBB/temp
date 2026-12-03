@@ -55,7 +55,14 @@ function confirmDelete() {
         <span v-if="attempt.mode" class="badge">
           {{ attempt.mode === "original" ? "原题作答" : "白板" }}
         </span>
+        <span v-if="attempt.gradeSource" class="badge">
+          {{ attempt.gradeSource === "auto" ? "自动判分" : attempt.gradeSource === "ai" ? "AI 批改" : "自评" }}
+        </span>
       </div>
+      <p v-if="attempt.answerText" class="muted small attempt-note">答案：{{ attempt.answerText }}</p>
+      <p v-if="attempt.transcript" class="muted small attempt-note">语音：{{ attempt.transcript }}</p>
+      <p v-if="attempt.aiFeedback" class="muted small attempt-note">AI：{{ attempt.aiFeedback }}</p>
+      <audio v-if="attempt.audioKey" class="audio-player" style="width: 100%; margin-top: 8px" :src="`/files/${attempt.audioKey}`" controls />
       <p v-if="attempt.note" class="muted small attempt-note">{{ attempt.note }}</p>
     </article>
   </div>
@@ -85,9 +92,9 @@ function confirmDelete() {
   position: relative;
   flex: 0 0 min(78%, 560px);
   scroll-snap-align: start;
-  border: 1px solid #e5e7eb;
+  border: 1px solid var(--border);
   border-radius: 16px;
-  background: #fff;
+  background: var(--card);
   padding: 12px;
   box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
 }
@@ -101,7 +108,7 @@ function confirmDelete() {
   border: 0;
   border-radius: 50%;
   background: rgba(15, 23, 42, 0.72);
-  color: #fff;
+  color: var(--card);
   font-size: 15px;
   cursor: pointer;
 }
@@ -112,7 +119,7 @@ function confirmDelete() {
   max-height: 420px;
   overflow: hidden;
   border-radius: 10px;
-  background: #f8fafc;
+  background: var(--card-muted);
 }
 .attempt-image {
   display: block;
@@ -121,7 +128,7 @@ function confirmDelete() {
   object-fit: contain;
 }
 .attempt-image-empty {
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 13px;
 }
 .attempt-meta {
@@ -146,7 +153,7 @@ function confirmDelete() {
 .confirm-card {
   width: min(380px, 100%);
   border-radius: 16px;
-  background: #fff;
+  background: var(--card);
   padding: 20px;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
 }

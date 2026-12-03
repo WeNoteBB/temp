@@ -45,6 +45,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.addContentTypeParser(/^image\//, { parseAs: "buffer" }, (_req, body, done) => {
     done(null, body);
   });
+  app.addContentTypeParser(/^audio\//, { parseAs: "buffer" }, (_req, body, done) => {
+    done(null, body);
+  });
 
   app.setErrorHandler((err, _req, reply) => {
     if (err instanceof AppError) {

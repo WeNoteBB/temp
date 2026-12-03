@@ -263,9 +263,15 @@ export function updateNotebook(
   input: NotebookUpdateInput
 ): NotebookDetail {
   ownedNotebook(db, userId, id);
+  if (input.subjectId) {
+    const subject = db.select().from(subjects).where(eq(subjects.id, input.subjectId)).get();
+    if (!subject) throw new AppError(400, "SUBJECT_INVALID", "科目不存在");
+  }
   db.update(notebooks)
     .set({
       title: input.title?.trim() ?? undefined,
+      subjectId: input.subjectId ?? undefined,
+      stage: input.stage ?? undefined,
       color: input.color ?? undefined,
       intro: input.intro === undefined ? undefined : input.intro,
       grade: input.grade === undefined ? undefined : input.grade,
