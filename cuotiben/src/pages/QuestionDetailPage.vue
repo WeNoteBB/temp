@@ -574,7 +574,7 @@ onMounted(load);
   max-height: 520px;
   object-fit: contain;
   border-radius: 10px;
-  background: #f8fafc;
+  background: var(--card-muted);
 }
 .answer-actions {
   display: flex;

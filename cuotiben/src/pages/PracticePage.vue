@@ -182,9 +182,9 @@ onMounted(load);
 .convert-box {
   margin-top: 14px;
   padding: 12px;
-  border: 1px dashed #cbd5e1;
+  border: 1px dashed var(--border-strong);
   border-radius: 12px;
-  background: #f8fafc;
+  background: var(--card-muted);
 }
 </style>
 
